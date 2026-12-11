@@ -1,0 +1,10 @@
+{
+  "_about": "Map cells whose character is known from a screenshot (window coordinates: x 0-26, y 0-11, player at 13,6). Used by tools/learn_cells.py for glyphs that are not text: the altar tile and the ring of ornaments around it (stored as U+E000, a private-use character that is neither a wall nor a monster).",
+  "cells": [
+    {"image": "altar_.png",             "x": 13, "y": 4, "char": "_",      "what": "empty altar tile"},
+    {"image": "altar_death_after.png",  "x": 14, "y": 6, "char": "_",      "what": "empty altar tile, player on the ring"},
+    {"image": "altar_ontop.png",        "x": 12, "y": 5, "char": "\ue000", "what": "ring ornament (player stands on the altar)"},
+    {"image": "altar_ontop.png",        "x": 14, "y": 7, "char": "\ue000", "what": "ring ornament"},
+    {"image": "altar_.png",             "x": 12, "y": 3, "char": "\ue000", "what": "ring ornament"}
+  ]
+}

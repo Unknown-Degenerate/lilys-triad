@@ -1,0 +1,396 @@
+{
+ "_about": "Rules, UI geometry and mechanics of Monster Lily as established so far. Every entry carries a provenance tag: capture = seen in a screenshot or captured frame; user = told by the player; binary = extracted from the game executable; run = observed in a real bot run; code = how the bot implements it. 'unverified' entries are guesses or gaps. This file is the single source of truth for tools/export_knowledge.py.",
+ "schema": "monster-lily-rules/1",
+ "game": {
+  "name": "Monster Lily",
+  "version": "1.1 (Linux build)",
+  "genre": "turn-based roguelike with an adult theme",
+  "engine": "Python application compiled with Nuitka; character-grid renderer",
+  "levels": "floors are called Halls; the HUD shows 'Hall N'",
+  "provenance": [
+   "binary",
+   "capture"
+  ]
+ },
+ "display": {
+  "grid_cells": [
+   64,
+   30
+  ],
+  "cell_logical_px": [
+   10,
+   12
+  ],
+  "scale_at_1920x1080": 3,
+  "cell_px_at_1920x1080": [
+   30,
+   36
+  ],
+  "picture_aspect": "16:9",
+  "capture_rule": "Screenshots may come from other displays: pure-black letterbox bars around a 16:9 picture, sometimes a taskbar below it. Find the picture by its black bars, trim to 16:9 from the top-left, resize to 1920x1080 (nearest neighbour). The game background is dark but not black.",
+  "provenance": [
+   "capture"
+  ]
+ },
+ "regions_1920x1080": {
+  "map_window": {
+   "screen_cols": [
+    12,
+    38
+   ],
+   "screen_rows": [
+    6,
+    17
+   ],
+   "size": [
+    27,
+    12
+   ],
+   "player_window_index": [
+    13,
+    6
+   ],
+   "player_screen_cell": [
+    25,
+    12
+   ],
+   "provenance": [
+    "code",
+    "capture"
+   ]
+  },
+  "legend": {
+   "first_glyph_cell_px": [
+    30,
+    180,
+    30,
+    36
+   ],
+   "layout": "left column; each visible entity is '<glyph> <name>'; monsters have a green box around the glyph; altars and items have none",
+   "provenance": [
+    "capture"
+   ]
+  },
+  "top_bar": {
+   "row": 1,
+   "px": [
+    0,
+    36,
+    960,
+    36
+   ],
+   "layout": "[hp bar] then the purity count after a dot, then status icons",
+   "provenance": [
+    "capture"
+   ]
+  },
+  "noise_bar": {
+   "px": [
+    1500,
+    396,
+    420,
+    36
+   ],
+   "layout": "7 notches under the 'Noise' label; '=' per filled notch, '-' per empty one",
+   "provenance": [
+    "capture"
+   ]
+  },
+  "examine_card": {
+   "first_row": 4,
+   "screen_cols": [
+    4,
+    49
+   ],
+   "inside_rows_only": "the frame's own top and bottom rows are decoration glyphs",
+   "provenance": [
+    "capture"
+   ]
+  },
+  "bottom_dialogs": {
+   "screen_rows": [
+    20,
+    29
+   ],
+   "examples": [
+    "altar prayer dialogs",
+    "Yes/No prompts"
+   ],
+   "provenance": [
+    "capture"
+   ]
+  },
+  "message_log": {
+   "screen_rows": [
+    21,
+    23
+   ],
+   "provenance": [
+    "code"
+   ]
+  }
+ },
+ "hud_right": {
+  "fields": [
+   "Hall N",
+   "HP: n/max",
+   "LV: n",
+   "AC: n",
+   "Stealth: a number, magenta; an orange S-shaped icon once a monster has noticed the player",
+   "Noise: 7-notch bar",
+   "Arts: 6 slots, the first is the equipped weapon (marked E); charms show a charge counter",
+   "Commands: 'a: Actions'"
+  ],
+  "provenance": [
+   "capture"
+  ]
+ },
+ "screens": [
+  {
+   "type": "GAMEPLAY",
+   "how": "HUD present; map window shows the level"
+  },
+  {
+   "type": "INVENTORY",
+   "how": "tabs 'Items | Equip | Brands'; item pane with u: Equip, d: Drop, h: Help",
+   "provenance": [
+    "capture"
+   ]
+  },
+  {
+   "type": "MODAL",
+   "how": "bordered dialog with a pink frame whose edges are at least 25% of the screen width (the pink HP bar is the same colour and 16% wide and must not count)",
+   "examples": [
+    "examine card",
+    "altar prayer",
+    "story boxes ('[space]: Return')"
+   ]
+  },
+  {
+   "type": "YES_NO_PROMPT",
+   "how": "pink or red frame in the lower screen with orange hotkey letters Y and N",
+   "kinds": {
+    "collect_items": "Collect items automatically?",
+    "altar_offer": "Offer your {item} to the God of Pantsu?",
+    "altar_noise": "Pray to the god of noise? (red frame)"
+   }
+  },
+  {
+   "type": "OVERWRITE_SAVE",
+   "how": "narrow red-framed 'Overwrite last save?' box, opened by Escape during gameplay"
+  },
+  {
+   "type": "SETTINGS",
+   "how": "orange highlight across label and value on ONE text row (< 10% of the height). A crowd of alerted orange monsters must not be mistaken for it."
+  },
+  {
+   "type": "DEATH / MAIN_MENU / PRESS_ANY_KEY / FIRST_LAUNCH / INTRO / LOADING / UNKNOWN",
+   "how": "see the bot's classifier"
+  }
+ ],
+ "input": {
+  "keys": {
+   "UP": "Up arrow",
+   "DOWN": "Down arrow",
+   "LEFT": "Left arrow",
+   "RIGHT": "Right arrow",
+   "WAIT": "space (also rest, and prayer when standing on an altar)",
+   "DESCEND": ">",
+   "PICKUP": "g",
+   "PEE": "p",
+   "OPEN_INV": "i",
+   "CANCEL": "Escape, only while a menu or dialog is open",
+   "ACTIONS_MENU": "a"
+  },
+  "macros": [
+   "USE_ITEM",
+   "EQUIP_BEST",
+   "DROP_WORST_ARMOR"
+  ],
+  "danger": "Escape during plain gameplay opens the 'Overwrite last save?' (save and quit) box: never send it unless a menu or dialog is open.",
+  "provenance": [
+   "code",
+   "capture"
+  ]
+ },
+ "bot_actions": [
+  "UP",
+  "DOWN",
+  "LEFT",
+  "RIGHT",
+  "WAIT",
+  "DESCEND",
+  "PICKUP",
+  "PEE",
+  "OPEN_INV",
+  "CANCEL",
+  "USE_ITEM",
+  "EQUIP_BEST",
+  "DROP_WORST_ARMOR"
+ ],
+ "settings": {
+  "options_template": {
+   "music_volume": 100,
+   "sfx_volume": 100,
+   "brightness": 100,
+   "scanlines": false,
+   "tips_seen": {
+    "3": 1,
+    "2": 1,
+    "6": 1,
+    "1": 1
+   },
+   "adult_ascii": true,
+   "auto_pickup": false,
+   "icon_graphics": false,
+   "full_screen": true,
+   "kp5": 35,
+   "controls": 1,
+   "vsync": false,
+   "language": 1,
+   "notifications_seen": [
+    6,
+    4
+   ],
+   "selected_default": true
+  },
+  "target": "Numpad 5 = Rest, Icon Graphics = Off, everything else default; auto-pickup answered No ('Collect items automatically?')",
+  "provenance": [
+   "user",
+   "code"
+  ]
+ },
+ "entities": {
+  "monsters": "letters (s b k j p F A V), digits (3 Slime Girl, 4 Qarinah, 8 Protein Golem), delta (Doll), c-cedilla (Cordella), '@' (Amos King: same glyph as the player, only the fixed player cell is the player), '?' (Mimic: same as unknown items), a hash-shaped glyph (Shamir, Healer). A glyph is not unique to one monster: use the legend name first.",
+  "alerted": "an entity glyph drawn in orange has noticed the player",
+  "terrain": {
+   "#": "wall (drawn as line glyphs; a real monster glyph can look like a hash)",
+   ">": "stairs down",
+   "_": "altar tile",
+   "ring ornament (private-use U+E000 in the bot)": "the 8 tiles around an altar",
+   "f or {": "fountain",
+   "%": "item pile",
+   "+": "door"
+  },
+  "items_icons": {
+   ")": "weapon",
+   "[": "armour",
+   "?": "scroll",
+   "!": "potion",
+   "triangle": "charm",
+   "o-umlaut": "stone",
+   "division sign": "egg",
+   "bullet": "seed (the same glyph is the purity symbol in the top bar)"
+  },
+  "provenance": [
+   "capture",
+   "binary"
+  ]
+ },
+ "mechanics": {
+  "floors": {
+   "descent": "press > on the stairs",
+   "locked_descents": {
+    "rule": "Some descents are locked. They print no message and do not react to the descend key until a crystal has been collected (and used) [user].",
+    "bot_detection": "descend pressed while standing on the stairs and the screen stays exactly the same, twice in a row",
+    "provenance": [
+     "user",
+     "code"
+    ],
+    "unknown": [
+     "what a locked staircase looks like on the map",
+     "whether collecting the crystal is enough or it must be used on the stairs"
+    ],
+    "items": {
+     "Crystal": {
+      "description": "A magical crystal. It pulsates with energy.",
+      "provenance": [
+       "binary"
+      ]
+     },
+     "Key": {
+      "description": "A simple key. Fits inside a door hole.",
+      "provenance": [
+       "binary"
+      ],
+      "unverified": "whether doors can be locked too and whether keys are unrelated to locked descents"
+     }
+    }
+   }
+  },
+  "altars": {
+   "look": "a '_' tile in the middle of a ring of 8 ornaments; the legend lists it as 'Altar'. The 3x3 block is the altar's zone.",
+   "pray": "stand on the altar tile and press space: '[space]: Pray / Altar to an ancient god.', then '::You kneel to pray::' and a demand.",
+   "reward": "every accepted demand gives purity (+1 on the top-bar count) and 'Purity obtained x1.'",
+   "demands": {
+    "death": {
+     "text": "*demanding voice* She yearns for death.",
+     "action": "a monster must die inside the altar's 3x3 area: on the altar tile or any of its 8 connected tiles",
+     "accepted": "The goddess accepts the death of <name>.",
+     "provenance": [
+      "capture",
+      "user"
+     ]
+    },
+    "underpants": {
+     "text": "*creepy voice* A god desires underpants!",
+     "action": "drop a worn skirt on the altar and answer Yes to 'Offer your Ragged Skirt to the God of Pantsu?'",
+     "accepted": "The god is pleased by your offering.",
+     "rejected": "These underpants have not been used. The god rejects them!",
+     "unknown": "what makes a skirt 'used'",
+     "provenance": [
+      "capture"
+     ]
+    },
+    "noise": {
+     "text": "*whisper* A god demands noise.",
+     "action": "answer Yes to the red prompt 'Pray to the god of noise?'",
+     "accepted": "The entire floor rumbles!",
+     "warning": "wakes the whole floor",
+     "provenance": [
+      "capture"
+     ]
+    }
+   },
+   "per_floor": true
+  },
+  "noise_and_stealth": "Stealth shows a number; an orange icon means a monster has noticed the player. The Noise bar has 7 notches ('=' filled).",
+  "purity": "the number after the dot in the top bar; +1 for every accepted altar demand; its use is unknown",
+  "examine": {
+   "card_layout": [
+    "NAME",
+    "description",
+    "Has not noticed you. (absent once the monster is aware)",
+    "HP / ATK [lo,hi] / AC / HIT",
+    "attack name, 'Type: ...', 'Special: ...' (optional, repeated)"
+   ],
+   "glyph": "the highlighted legend cell (column 1, row 5)",
+   "provenance": [
+    "capture"
+   ],
+   "unknown": "the key that opens examine"
+  },
+  "picture_book": {
+   "fact": "Amos King drops the Picture Book that teaches Feisty",
+   "provenance": [
+    "user"
+   ]
+  },
+  "enchantment": "items with +x enchantment; the bot rewards only new highs of the total enchantment so dropping and re-picking cannot be farmed",
+  "player": {
+   "seen": "LV1: 30 HP, AC 10. LV2: 40 HP, AC 11. LV3: 40 HP (Halls 4-5, AC 6 to 10 depending on armour). Max HP does not simply rise by a fixed amount per level.",
+   "provenance": [
+    "capture"
+   ]
+  }
+ },
+ "open_questions": [
+  "What a locked staircase looks like on the map, and whether collecting the crystal is enough",
+  "What makes a skirt 'used' for the God of Pantsu",
+  "Which key opens examine, and whether it costs a turn",
+  "What purity is for",
+  "A full-frame capture of the real SETTINGS screen (only a cropped panel exists)",
+  "What the status icons in the top bar mean (yellow drop, blue yen-like sign)",
+  "Whether the Picture Book drop from Amos King is guaranteed, and its item name"
+ ]
+}

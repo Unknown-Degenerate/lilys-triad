@@ -1,0 +1,13 @@
+mss
+opencv-python-headless
+numpy
+pytesseract
+pillow
+python-xlib
+gymnasium
+stable-baselines3
+sb3-contrib
+pytest
+tensorboard
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch

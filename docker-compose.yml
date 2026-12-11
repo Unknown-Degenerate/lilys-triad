@@ -1,0 +1,22 @@
+services:
+  trainer:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    command: ${BOT_CMD:-python train.py --stage worker}   # set by rebuild_bots.sh
+    ports:
+      - "5900:5900"
+    environment:
+      - DISPLAY=:99
+      - PYTHONUNBUFFERED=1
+      - GAME_PATH=/app/game/MonsterLily/monsterlily
+      - LOG_IMAGES=${LOG_IMAGES:-1}   # set LOG_IMAGES=0 to stop writing debug images into logs/
+      - GLYPHS_LEARNED=/app/data/glyphs_learned.json   # survives rebuilds; shared by all workers
+      - P_RANDOM_GOAL=${P_RANDOM_GOAL:-0.3}            # share of random goals while training the worker
+    volumes:
+      - ./logs:/app/logs
+      - ./models:/app/models
+      - ./tensorboard:/app/tensorboard
+      - ./game:/app/game
+      - ./data:/app/data               # learned glyphs (do not delete between runs)
+    shm_size: "2gb"

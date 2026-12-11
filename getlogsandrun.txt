@@ -1,0 +1,6 @@
+# Start the bot in the background
+docker compose up -d
+
+# View the bot's output in real-time
+docker compose logs -f trainer
+

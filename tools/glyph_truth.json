@@ -1,0 +1,257 @@
+{
+ "_about": "Ground truth for tools/harvest_glyphs.py: for each screenshot a region (x, y, w, h in 1920x1080 space) and the exact text lines in it. Spacing does not matter. Add your own screenshots here. 'also' adds more regions of the same image. The hash-shaped Shamir glyph is stored as 'Ħ' so it is not confused with the wall character '#'. Names may include sub-folders; harvest_glyphs.py accepts several directories. Noise bar: '=' is one filled notch.",
+ "images": {
+  "Examine_Moon.PNG": {
+   "region": [
+    120,
+    144,
+    1380,
+    504
+   ],
+   "lines": [
+    "MOON",
+    "A reverse-flying bird. Resembles a woman's",
+    "rear. Can fly.",
+    "Has not noticed you.",
+    "HP: 6",
+    "ATK: [2,3]",
+    "AC: 1",
+    "HIT: 3"
+   ]
+  },
+  "Examine_Qarinah.PNG": {
+   "region": [
+    120,
+    144,
+    1380,
+    504
+   ],
+   "lines": [
+    "QARINAH",
+    "A pretty Hanwu girl wandering the dungeon.",
+    "Her touch is arousing.",
+    "HP: 21",
+    "ATK: [1,4]",
+    "AC: 3",
+    "HIT: 4",
+    "Zombify",
+    "Special: Brain death awaits."
+   ]
+  },
+  "Examine_Shamir.PNG": {
+   "region": [
+    120,
+    144,
+    1380,
+    504
+   ],
+   "lines": [
+    "SHAMIR",
+    "A creeping creature of the earth. Cannot be",
+    "transformed.",
+    "Has not noticed you.",
+    "HP: 60",
+    "ATK: [4,7]",
+    "AC: 6",
+    "HIT: 9"
+   ],
+   "also": [
+    {
+     "region": [
+      0,
+      144,
+      90,
+      108
+     ],
+     "lines": [
+      "Ħ"
+     ]
+    }
+   ]
+  },
+  "Examine_Slime_Girl.PNG": {
+   "region": [
+    120,
+    144,
+    1380,
+    504
+   ],
+   "lines": [
+    "SLIME GIRL",
+    "A cute Hanwu girl but she's made of goo!",
+    "Her goop is infectious.",
+    "Avoid direct hits.",
+    "Has not noticed you.",
+    "HP: 16",
+    "ATK: [1,4]",
+    "AC: 3",
+    "HIT: 2"
+   ]
+  },
+  "Examine_Snake.PNG": {
+   "region": [
+    120,
+    144,
+    1380,
+    504
+   ],
+   "lines": [
+    "SNAKE",
+    "A venomous serpent. Its bite transmits",
+    "poison.",
+    "Has not noticed you.",
+    "HP: 7",
+    "ATK: [1,4]",
+    "AC: 1",
+    "HIT: 1"
+   ]
+  },
+  "Examine_Strong_Fat.PNG": {
+   "region": [
+    120,
+    144,
+    1380,
+    504
+   ],
+   "lines": [
+    "STRONG FAT",
+    "A masked grappler. Muscular and fat. Its",
+    "attacks are sluggish.",
+    "Has not noticed you.",
+    "HP: 50",
+    "ATK: [8,12]",
+    "AC: 2",
+    "HIT: 3",
+    "Belly Suplex",
+    "Special: Throw."
+   ]
+  },
+  "Examine_Goodboye.PNG": {
+   "region": [
+    120,
+    144,
+    1380,
+    504
+   ],
+   "lines": [
+    "GOODBOYE",
+    "A dangerous breed of heart eating dogs. Its",
+    "movement is fast.",
+    "HP: 15",
+    "ATK: [3,5]",
+    "AC: 3",
+    "HIT: 1",
+    "Guard",
+    "Special: Stands watch."
+   ]
+  },
+  "Examine_Kobold.PNG": {
+   "region": [
+    120,
+    144,
+    1380,
+    504
+   ],
+   "lines": [
+    "KOBOLD",
+    "Ugly dog-faced beast. They enjoy torturing",
+    "cats.",
+    "Has not noticed you.",
+    "HP: 15",
+    "ATK: [3,5]",
+    "AC: 2",
+    "HIT: 1"
+   ]
+  },
+  "altar_.png": {
+   "region": [
+    0,
+    720,
+    1500,
+    360
+   ],
+   "lines": [
+    "No need to rest."
+   ]
+  },
+  "altar_ontop.png": {
+   "region": [
+    0,
+    720,
+    1500,
+    360
+   ],
+   "lines": [
+    "[space]: Pray",
+    "Altar to an ancient god."
+   ]
+  },
+  "altar_death_demand.png": {
+   "region": [
+    0,
+    720,
+    1500,
+    360
+   ],
+   "lines": [
+    "::You kneel to pray::",
+    "*demanding voice* She yearns for",
+    "death.",
+    "[space]: Return"
+   ]
+  },
+  "altar_death_after.PNG": {
+   "region": [
+    0,
+    720,
+    1500,
+    360
+   ],
+   "lines": [
+    "The goddess accepts the",
+    "death of Bat.",
+    "[space]: Return"
+   ],
+   "also": [
+    {
+     "region": [
+      1500,
+      396,
+      420,
+      36
+     ],
+     "lines": [
+      "===----"
+     ]
+    }
+   ]
+  },
+  "altar_reward.png": {
+   "region": [
+    0,
+    720,
+    1500,
+    360
+   ],
+   "lines": [
+    "Purity obtained ●1."
+   ]
+  },
+  "enemies/Cordella After.PNG": {
+   "region": [
+    0,
+    180,
+    420,
+    216
+   ],
+   "lines": [
+    "δ Doll",
+    "δ Doll",
+    "δ Doll",
+    "δ Doll",
+    "δ Doll",
+    "ç Cordella"
+   ]
+  }
+ }
+}

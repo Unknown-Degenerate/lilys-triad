@@ -1,0 +1,900 @@
+{
+  "seeds": {
+    "LifeSeed": {
+      "name": "Life Seed",
+      "effect": "Fully restores and increases max health."
+    },
+    "MelonSeed": {
+      "name": "Melon Seed",
+      "effect": "A strange Melon seed. You feel drawn to it. Increases your level."
+    },
+    "note": "Eaten with the Swallow command (SwallowSeedCommand)."
+  },
+  "key_items": {
+    "Key": "A simple key. Fits inside a door hole.",
+    "MagicBox": "A mysterious loot box. There is a small note attached.",
+    "ItemPile": "A pile of loot. Maybe left behind by someone in a hurry.",
+    "PictureBook": "An old-world book. Filled with precise, explicit illustrations.",
+    "Crystal": "A magical crystal. It pulsates with energy.",
+    "LoveNote": "A note to someone's college cutie."
+  },
+  "weapons": {
+    "Fist": "Your natural weapon.",
+    "Cane": "A sturdy wooden cane. Strikes approaching foes as they close in, so long as you hold your ground.",
+    "Claw": "Gains bonus damage on consecutive attacks, up to 3x. Resets if you stop attacking.",
+    "Triple Razor": "Triple-bladed. Brands trigger up to three times per attack.",
+    "Hammer": "A large hammer, can be used as a mace. There's an inscription on the handle. It reads 'Yiuf'.",
+    "Devil's Maul": "A frightening maul studded with long, twisted spikes.",
+    "Battle Fan": "Dance to deal strafe attacks to adjacent enemies (50% bonus dmg).",
+    "Whip": "A leather whip with long-range strikes. Use [tab] to target up to 4 tiles away.",
+    "Scorpion Whip": "A claw-studded whip, favorite among dungeon torturers. Use [tab] to target up to 5 tiles away.",
+    "Royal Cleaver": "Tool for mammalian genocide. Hacks multiple monsters at once. Deals 60% cleaving damage.",
+    "Axe": "Can be used to hack at multiple monsters at once. Deals 60% cleaving damage.",
+    "Spear": "A long pointy pole-arm that can pierce through two monsters at a time.",
+    "Holy Lance": "Divine weapon with Hanwu characteristics. Can puncture two monsters with a single thrust.",
+    "Dagger": "Can attack twice. Enchantments greatly increase hit rate.",
+    "_names_in_game": [
+      "TripleRazor",
+      "Razor",
+      "DevilsMaul",
+      "Maul",
+      "Hammer",
+      "Fan",
+      "Whip",
+      "ScorpionWhip",
+      "Scorpion",
+      "Axe",
+      "Cleaver",
+      "Spear",
+      "HolyLance",
+      "Lance",
+      "Dagger"
+    ]
+  },
+  "throw_weapons": {
+    "Steel Egg": "Angelic forces guide this egg. They never miss.",
+    "Massage Egg": "A vibrating massage egg, powered by Hanwu technology."
+  },
+  "staffs_and_charms": {
+    "Jolt": "Stuns the target. All adjacent creatures will be shocked, including you.",
+    "Fireball": "Hurls a ball of flame.",
+    "Creamy": "Sprays a monster with cream. -8 to their HIT.",
+    "Petrify": "Turns a monster into stone. Duration increases with enchantment.",
+    "Blink": "Teleports you to a visible location.",
+    "Healing": "Heals the wielder.",
+    "Poison": "Inflicts strong poison.",
+    "Shatter": "Must target stone. Will shatter objects and deal damage to adjacent monsters.",
+    "Burning": "Bonds you with fire. - Fire immunity - Deal minor fire damage Duration increases with enchantment.",
+    "Sprout": "Causes a monster to sprout a giant member.",
+    "DimMak": "Death-point strike. Your next attack or throw deals quad damage if the target is backed against a wall or barrier.",
+    "Gag": "Gags nearby enemies. Prevents any action requiring the mouth.",
+    "Warp": "Teleports you somewhere random.",
+    "Aegis": "Conjures a magic barrier. Blocks all damage until it wears off.",
+    "Volcano": "Summons a gushing volcano.",
+    "Gore": "Softens a monster's flesh, causing attacks to draw heavy bleeding.",
+    "_names_in_game": [
+      "Jolt Staff",
+      "Poison Staff",
+      "Blink Staff",
+      "Healing Charm",
+      "Fireball Staff",
+      "Creamy Staff",
+      "Petrify Staff",
+      "Shatter Staff",
+      "Burning Charm",
+      "Shadow Charm",
+      "Sprout Staff",
+      "Dim Mak Charm",
+      "Gag Charm",
+      "Warp Charm",
+      "Aegis Charm",
+      "Volcano Staff",
+      "Gore Staff"
+    ]
+  },
+  "fluids": {
+    "Darkness Fluid": "A foul tincture. Reduces vision radius.",
+    "Faery Fluid": "Turn into a little faery. - Flight - Hard to hit - Weaker physical attacks",
+    "Ogre Fluid": "Turn into a noisy hulk of brute strength. Thick Skin defers incoming damage. - Thick Skin - Heavy strikes & throws - Much slower attacks - Loud - Dumb",
+    "Burning Fluid": "Bonds a monster to fire. - Fire immunity - Deal minor fire damage",
+    "Shadow Fluid": "Fade into shadow... - Hostile acts reveal you. - Fails if already spotted.",
+    "Sprinter Fluid": "Doubles movement speed for a short time.",
+    "Binding Fluid": "Binds a victim in place. - Cannot evade - Cannot move",
+    "Gag Fluid": "Prevents any action requiring the mouth.",
+    "Meat Fluid": "Attracts monsters to an area. You better stay out of their sight!",
+    "Sprout Fluid": "Any monster that comes in contact with this will grow a giant member.",
+    "Lethargy Fluid": "A potion formulated to induce drowsiness. - Slow - Removes and prevents stim",
+    "Creamsack Fluid": "A vial of slippery white cream. You probably shouldn't drink this.",
+    "Medicine Fluid": "A cure for most ailments. Will even terminate unwanted pregnancies.",
+    "Bomber Fluid": "A vial of highly volatile fluid."
+  },
+  "toys": {
+    "Enchant Toy": "Enchants a weapon, magical item, or armor.",
+    "Cleansing Toy": "Safely separates gems and ink from equipment.",
+    "Warp Toy": "Wherever you go, that's where you'll be.",
+    "Blink Toy": "Allows you to warp to a location in line-of-sight.",
+    "Focus Toy": "Recharges Staffs and Charms to full energy.",
+    "Destroyer Toy": "Halves the current health of you and any unfortunate onlookers.",
+    "Noisy Toy": "This makes an embarrassing amount of noise.",
+    "Branding Toy": "Permanently brands a weapon.",
+    "Door Toy": "Creates a door that will only unlock for the creator. Will revert to a normal door after opening.",
+    "Idol Toy": "Pacifies nearby monsters for a time, unless you attack them.",
+    "Fog Toy": "Lets out a thick cloud of fog. Lots of fog!",
+    "Identify Toy": "Identifies an unknown item.",
+    "Mapping Toy": "Maps out the floor."
+  },
+  "gemstones": [
+    "Bomber",
+    "Flower",
+    "Ovum",
+    "Pervert",
+    "Sparkly",
+    "Stealth",
+    "Thorny",
+    "Weak",
+    "Wizardry"
+  ],
+  "eggs_thrown_or_used": [
+    "Qarinah Egg",
+    "Warping Egg",
+    "Splitting Egg",
+    "Melty Egg",
+    "Stormy Egg",
+    "Melon Egg",
+    "Swap Egg",
+    "Coffin Egg"
+  ],
+  "weapon_brands_ink": [
+    "Fire",
+    "Vampire",
+    "Stunning",
+    "Qarinah",
+    "Cleaver",
+    "Wizardry",
+    "Slayer",
+    "Slimy",
+    "Tickle",
+    "Ninja"
+  ],
+  "monsters": {
+    "Dummy": {
+      "name": "Dummy",
+      "hostile": false
+    },
+    "Tree": {
+      "name": "Tree",
+      "hostile": true,
+      "description": "A tree. It came from inside your body.",
+      "match_confidence": "high"
+    },
+    "Melon": {
+      "name": "Burning Melon",
+      "hostile": true,
+      "description": "A dark melon, smoldering like cinder. Should probably stay away...",
+      "match_confidence": "high"
+    },
+    "Snake": {
+      "name": "Snake",
+      "hostile": true,
+      "description": "A venomous serpent. Its bite transmits poison.",
+      "match_confidence": "high"
+    },
+    "Rattlesnake": {
+      "name": "Rattlesnake",
+      "hostile": true,
+      "description": "A snake with a rattle. Its bite transmits poison.",
+      "match_confidence": "high"
+    },
+    "Moon": {
+      "name": "Moon",
+      "hostile": true
+    },
+    "Ahegao": {
+      "name": "Ahegao",
+      "hostile": true,
+      "description": "A giant, floating head. Cross-eyed and Nearly blind.",
+      "match_confidence": "high"
+    },
+    "Kobold": {
+      "name": "Kobold",
+      "hostile": true,
+      "description": "Ugly dog-faced beast. They enjoy torturing cats.",
+      "match_confidence": "high"
+    },
+    "KoboldChief": {
+      "name": "Kobold Chief",
+      "hostile": true,
+      "description": "The ugliest and most cunning of the Kobolds.",
+      "match_confidence": "high"
+    },
+    "Nymph": {
+      "name": "Nymph",
+      "hostile": true,
+      "description": "A pretty Hanwu girl wandering the dungeon. Her touch is arousing.",
+      "match_confidence": "medium"
+    },
+    "Cordella": {
+      "name": "Cordella",
+      "hostile": true,
+      "description": "Veiled from touch. Her dolls murder strangers.",
+      "match_confidence": "high"
+    },
+    "Bat": {
+      "name": "Bat",
+      "hostile": true
+    },
+    "Qarinah": {
+      "name": "Qarinah",
+      "hostile": true,
+      "description": "Melonblood assassin. She's gone mad with lust.",
+      "match_confidence": "medium"
+    },
+    "SlimeGirl": {
+      "name": "Slime Girl",
+      "hostile": true,
+      "description": "A cute Hanwu girl but she's made of goo! Her goop is infectious. Avoid direct hits.",
+      "match_confidence": "high"
+    },
+    "Healer": {
+      "name": "Healer",
+      "hostile": true,
+      "description": "A beautiful, fox-like healer.",
+      "match_confidence": "high"
+    },
+    "Goodboye": {
+      "name": "Goodboye",
+      "hostile": true,
+      "description": "A dangerous breed of heart eating dogs.",
+      "match_confidence": "medium"
+    },
+    "Ghoul": {
+      "name": "Ghoul",
+      "hostile": true,
+      "description": "The soulless remains of a Qarinah's plaything.",
+      "match_confidence": "medium"
+    },
+    "ProteinGolem": {
+      "name": "Protein Golem",
+      "hostile": true,
+      "description": "Made from iron and rare minerals. Feeds off protein.",
+      "match_confidence": "high"
+    },
+    "Dreadnut": {
+      "name": "Dreadnut",
+      "hostile": true,
+      "description": "A head of a colossal god's pecker. It sits on wheels. Stiffens on demand.",
+      "match_confidence": "medium"
+    },
+    "Mimic": {
+      "name": "Mimic",
+      "hostile": true,
+      "description": "A dangerous shapeshifter. Likes to sip from juice holes.",
+      "match_confidence": "medium"
+    },
+    "Succufaerie": {
+      "name": "Succufaerie",
+      "hostile": true,
+      "description": "Tiny temptress.",
+      "match_confidence": "medium"
+    },
+    "Naga": {
+      "name": "Naga",
+      "hostile": true,
+      "description": "Snake humanoid. All-female, at least by Naga standards.",
+      "match_confidence": "high"
+    },
+    "Urvine": {
+      "name": "Ur-Vine",
+      "hostile": true,
+      "description": "Primordial plant horror. Its vines reach with disturbing intent.",
+      "match_confidence": "high"
+    },
+    "MonsterLily": {
+      "name": "Wild Lily",
+      "hostile": true,
+      "description": "A young, feral Lily. Born from Melonblood.",
+      "match_confidence": "high"
+    },
+    "PoisonLily": {
+      "name": "Poison Lily",
+      "hostile": true,
+      "description": "A Monster Lily. Adept at poison arts.",
+      "match_confidence": "high"
+    },
+    "NagaBard": {
+      "name": "Naga Bard",
+      "hostile": true,
+      "description": "Elite unit of the Nagas. He sings with a smile.",
+      "match_confidence": "high"
+    },
+    "Centaur": {
+      "name": "Centaur",
+      "hostile": true,
+      "description": "A human's body atop a horse bottom...",
+      "match_confidence": "high"
+    },
+    "Giant": {
+      "name": "Giant",
+      "hostile": true,
+      "description": "A towering titan. It crushes with malice.",
+      "match_confidence": "medium"
+    },
+    "StrongFat": {
+      "name": "Strong Fat",
+      "hostile": true,
+      "description": "A masked grappler. Muscular and fat.",
+      "match_confidence": "medium"
+    },
+    "HeavyChampion": {
+      "name": "Heavy Champion",
+      "hostile": true,
+      "description": "Orange trunks, burning eyes. The bare chested master of the burning lariat.",
+      "match_confidence": "medium"
+    },
+    "Lamia": {
+      "name": "Lamia",
+      "hostile": true,
+      "description": "Mother of serpents and slime.",
+      "match_confidence": "medium"
+    },
+    "Manticore": {
+      "name": "Manticore",
+      "hostile": true,
+      "description": "Winged leopard beast. Its scorpion tail pierces like a spear.",
+      "match_confidence": "high"
+    },
+    "Salamander": {
+      "name": "Salamander",
+      "hostile": true,
+      "description": "A towering red lizard with mammal appendages. Its sword burns with flame.",
+      "match_confidence": "high"
+    },
+    "Medusa": {
+      "name": "Medusa",
+      "hostile": true,
+      "description": "Cursed sorceress. Warps flesh to stone with profane power.",
+      "match_confidence": "high"
+    },
+    "Manjackal": {
+      "name": "Manjackal",
+      "hostile": true,
+      "description": "Jackal-headed worshipper of some long-forgotten deity.",
+      "match_confidence": "high"
+    },
+    "Igor": {
+      "name": "Igor",
+      "hostile": true,
+      "description": "An oily, mustached, muscle-demon. He's leaking...something.",
+      "match_confidence": "medium"
+    },
+    "Pudding": {
+      "name": "Pudding",
+      "hostile": true,
+      "description": "Tastes of cinnamon and toasted rice.",
+      "match_confidence": "medium"
+    },
+    "AmosKing": {
+      "name": "Amos King",
+      "hostile": true,
+      "description": "A rare feline-looking Melonblood. The master of teleportation.",
+      "match_confidence": "high"
+    },
+    "Sphinx": {
+      "name": "Sphinx",
+      "hostile": true,
+      "description": "Colossal winged giantess. Buxom and beautiful.",
+      "match_confidence": "low"
+    },
+    "Shamir": {
+      "name": "Shamir",
+      "hostile": true
+    },
+    "Doll": {
+      "name": "Doll",
+      "hostile": false,
+      "description": "Companion doll modeled after a girl from a popular Hanwu cartoon.",
+      "match_confidence": "high"
+    },
+    "Player": {
+      "name": "Player",
+      "hostile": false,
+      "description": "You are Lily. You are a monster.",
+      "match_confidence": "high"
+    },
+    "You": {
+      "name": "You",
+      "hostile": false
+    },
+    "DummyFlyer": {
+      "name": "Dummy Flyer",
+      "hostile": false
+    },
+    "Lilith": {
+      "name": "Lilith",
+      "hostile": true
+    },
+    "Samson": {
+      "name": "Samson",
+      "hostile": true,
+      "description": "A foreign dungeon raider, seeking the Amulet. He looks dangerous.",
+      "match_confidence": "high"
+    },
+    "Coffin": {
+      "name": "Coffin",
+      "hostile": true,
+      "description": "A sealed coffin.",
+      "match_confidence": "high"
+    },
+    "ReptileEgg": {
+      "name": "Reptile Egg",
+      "hostile": true,
+      "description": "Some sort of reptile egg.",
+      "match_confidence": "high"
+    },
+    "Cerberus": {
+      "name": "Cerberus",
+      "hostile": true,
+      "description": "A three-headed hound from Hell.",
+      "match_confidence": "high"
+    },
+    "Stinger": {
+      "name": "Stinger",
+      "hostile": true,
+      "description": "A large scorpion with a spear-like tail. Moons keep them as pets.",
+      "match_confidence": "medium"
+    },
+    "Alligator": {
+      "name": "Alligator",
+      "hostile": true,
+      "description": "Kinda looks like it's smiling. Its bite drags you along.",
+      "match_confidence": "medium"
+    },
+    "Ruined": {
+      "name": "Ruined",
+      "hostile": true,
+      "description": "What remains of an old adventurer. Should probably stay away...",
+      "match_confidence": "medium"
+    },
+    "Angel": {
+      "name": "Angel",
+      "hostile": true,
+      "description": "Heaven's monster, clad in divinity.",
+      "match_confidence": "medium"
+    },
+    "Fleshi": {
+      "name": "Fleshi",
+      "hostile": true,
+      "description": "Creeping succubus of cream. About to bust!",
+      "match_confidence": "medium"
+    },
+    "Wraith": {
+      "name": "Wraith",
+      "hostile": true,
+      "description": "A death spirit. Can slip through walls.",
+      "match_confidence": "medium"
+    },
+    "Imp": {
+      "name": "Imp",
+      "hostile": true,
+      "description": "Devoted servant to chaos.",
+      "match_confidence": "medium"
+    }
+  },
+  "monster_descriptions_unmatched": [
+    "A reverse-flying bird. Resembles a woman's rear.",
+    "Mischievous dungeon entrepreneur.",
+    "A big ugly motherfucker.",
+    "A creeping creature of the earth.",
+    "Looks like he's been burning in hell."
+  ],
+  "monster_actions": [
+    {
+      "id": "VenomousBite",
+      "name": "Venomous Bite"
+    },
+    {
+      "id": "IronSquirt",
+      "name": "Spit Iron"
+    },
+    {
+      "id": "ThrowRock",
+      "name": "Throw Rock"
+    },
+    {
+      "id": "Ambush",
+      "name": "Ambush"
+    },
+    {
+      "id": "HotSpitAction",
+      "name": "Hot Spit"
+    },
+    {
+      "id": "PoisonSpitAction",
+      "name": "Poison Spit"
+    },
+    {
+      "id": "SwoopAction",
+      "name": "SwoopAction"
+    },
+    {
+      "id": "Swoop",
+      "name": "Swoop"
+    },
+    {
+      "id": "MothFlutter",
+      "name": "MothFlutter"
+    },
+    {
+      "id": "Flutter",
+      "name": "Flutter"
+    },
+    {
+      "id": "SinWhisper",
+      "name": "Sin Whisper"
+    },
+    {
+      "id": "EggCrack",
+      "name": "EggCrack"
+    },
+    {
+      "id": "Hatch",
+      "name": "Hatch"
+    },
+    {
+      "id": "BlowKiss",
+      "name": "Blow Kiss"
+    },
+    {
+      "id": "LewdBreath",
+      "name": "Lewd Breath"
+    },
+    {
+      "id": "PrettyGirlTouch",
+      "name": "PrettyGirlTouch"
+    },
+    {
+      "id": "Touch",
+      "name": "Touch"
+    },
+    {
+      "id": "Zombify",
+      "name": "Zombify"
+    },
+    {
+      "id": "SlimeGirlTouch",
+      "name": "Slimy Touch"
+    },
+    {
+      "id": "StealAction",
+      "name": "StealAction"
+    },
+    {
+      "id": "Steal",
+      "name": "Steal"
+    },
+    {
+      "id": "MakeDolls",
+      "name": "MakeDolls"
+    },
+    {
+      "id": "Dolls",
+      "name": "Dolls"
+    },
+    {
+      "id": "PenisTransform",
+      "name": "Growth Spurt"
+    },
+    {
+      "id": "MimicSlurp",
+      "name": "Tongue Slurp"
+    },
+    {
+      "id": "Demiglaze",
+      "name": "Demiglaze"
+    },
+    {
+      "id": "Teleport",
+      "name": "Belly Suplex"
+    },
+    {
+      "id": "StatueCrack",
+      "name": "StatueCrack"
+    },
+    {
+      "id": "Crack",
+      "name": "Crack"
+    },
+    {
+      "id": "FleshSoothe",
+      "name": "FleshSoothe"
+    },
+    {
+      "id": "Soothe",
+      "name": "Soothe"
+    },
+    {
+      "id": "Engorgement",
+      "name": "Engorgement"
+    },
+    {
+      "id": "Harden",
+      "name": "Harden"
+    },
+    {
+      "id": "WarSong",
+      "name": "War Song"
+    },
+    {
+      "id": "Thorns",
+      "name": "Thorns"
+    },
+    {
+      "id": "TarSpit",
+      "name": "Tar Spit"
+    },
+    {
+      "id": "BurningMelee",
+      "name": "BurningMelee"
+    },
+    {
+      "id": "LayEggs",
+      "name": "Egg Lay"
+    },
+    {
+      "id": "TaintEscape",
+      "name": "TaintEscape"
+    },
+    {
+      "id": "BreathOfSand",
+      "name": "Breath of Sand"
+    },
+    {
+      "id": "Seek",
+      "name": "Seek"
+    },
+    {
+      "id": "WombWarp",
+      "name": "Uterus Warp"
+    },
+    {
+      "id": "MelonRupture",
+      "name": "Melon Rupture"
+    },
+    {
+      "id": "GoodboyeGuard",
+      "name": "GoodboyeGuard"
+    },
+    {
+      "id": "Guard",
+      "name": "Guard"
+    },
+    {
+      "id": "CerberusBite",
+      "name": "Triple Fang"
+    },
+    {
+      "id": "HellBind",
+      "name": "Hell-bind"
+    },
+    {
+      "id": "AlligatorDrag",
+      "name": "AlligatorDrag"
+    },
+    {
+      "id": "Drag",
+      "name": "Drag"
+    },
+    {
+      "id": "HardPrayer",
+      "name": "Hardening Prayer"
+    },
+    {
+      "id": "LonelyTouch",
+      "name": "Lonely Hand"
+    }
+  ],
+  "monster_action_effect_strings": [
+    "Poison.",
+    "Calls kobolds. Fire. Cannot evade. Poison. Cannot evade.",
+    "Petrify.",
+    "Intrinsic Shield.",
+    "Swoops from 2 tiles away.",
+    "Pierces deep into your soul.",
+    "Birth of a new life.",
+    "Crumble, crumble, crackle.",
+    "Stimulates a wild monster.",
+    "Excites nearby monsters.",
+    "Arousal.",
+    "Brain death awaits.",
+    "Rash.",
+    "Steals an item.",
+    "Companion dolls.",
+    "Cures erectile problems.",
+    "Inflicts weakness.",
+    "-8 to target's HIT.",
+    "Teleport.",
+    "Throw.",
+    "Heals an ally.",
+    "Brief invulnerability.",
+    "Boosts Naga vitality.",
+    "Bind.",
+    "Binds a target. Fire damage. Lays a clutch of eggs. Teleport. Blinding storm. Track Something really bad. The miracle of birth. Stands watch. Three bites. Binds to you. Imps become invulnerable. Induces brief lethargy."
+  ],
+  "monster_action_examples_reliable": {
+    "Venomous Bite": "Poison.",
+    "Hot Spit": "Fire. Cannot evade.",
+    "Poison Spit": "Poison. Cannot evade.",
+    "Swoop": "Swoops from 2 tiles away.",
+    "Steal": "Steals an item.",
+    "Dolls": "Companion dolls.",
+    "Teleport": "Teleport.",
+    "Egg Lay": "Lays a clutch of eggs.",
+    "Breath of Sand": "Blinding storm.",
+    "Triple Fang": "Three bites.",
+    "Hell-bind": "Binds to you.",
+    "Guard": "Stands watch."
+  },
+  "ai_and_behavior_classes": [
+    "AcquireMeleeTargetBehavior",
+    "AcquireWhipTargetBehavior",
+    "BlinkToyBehavior",
+    "BombFluidBehavior",
+    "BomberStoneBehavior",
+    "BondageFluidBehavior",
+    "BrandingToyBehavior",
+    "BurningFluidBehavior",
+    "CleansingToyBehavior",
+    "DarknessFluidBehavior",
+    "DestroyerToyBehavior",
+    "DoorToyBehavior",
+    "EggAi",
+    "EggLayerStoneBehavior",
+    "EnchantToyBehavior",
+    "EnergyToyBehavior",
+    "FaeryFluidBehavior",
+    "FlowerStoneBehavior",
+    "FluidBehavior",
+    "FogToyBehavior",
+    "GagFluidBehavior",
+    "GemstoneBehavior",
+    "HomingAi",
+    "HumanAi",
+    "IdentifyToyBehavior",
+    "IdolToyBehavior",
+    "InkBehavior",
+    "LethargyFluidBehavior",
+    "MappingToyBehavior",
+    "MeatFluidBehavior",
+    "MedicineFluidBehavior",
+    "MobBehavior",
+    "MonsterAi",
+    "NoisyToyBehavior",
+    "OgreFluidBehavior",
+    "PenisAi",
+    "PervertStoneBehavior",
+    "SeminalFluidBehavior",
+    "ShadowFluidBehavior",
+    "ShieldStoneBehavior",
+    "SparklyStoneBehavior",
+    "SprinterFluidBehavior",
+    "SproutFluidBehavior",
+    "StaticAi",
+    "StaticPlayerAi",
+    "StatueAi",
+    "StealthStoneBehavior",
+    "ThornyStoneBehavior",
+    "ThrowWeaponBehavior",
+    "ToyBehavior",
+    "UnknownStoneBehavior",
+    "WarpToyBehavior",
+    "WeakStoneBehavior",
+    "WizardryStoneBehavior"
+  ],
+  "status_effect_classes": [
+    "Aegis",
+    "Barb",
+    "Bound",
+    "Burning",
+    "ClawMultiplier",
+    "Corrosion",
+    "Darkness",
+    "DimMak",
+    "Drained",
+    "Faery",
+    "Fast",
+    "Futa",
+    "Gagged",
+    "Gore",
+    "Guts",
+    "Hard",
+    "Idol",
+    "Knot",
+    "Leaking",
+    "Lethargy",
+    "Lust",
+    "Marked",
+    "MeatMarked",
+    "MeatMonster",
+    "Melting",
+    "MonsterDarkness",
+    "Ogre",
+    "Petrified",
+    "PlayerWarp",
+    "Poisoned",
+    "Pregnant",
+    "Rush",
+    "Salvation",
+    "Sand",
+    "SandstormTile",
+    "Shadow",
+    "Sing",
+    "Sleeping",
+    "Slippery",
+    "Sore",
+    "Staggered",
+    "Stimulated",
+    "Stomachache",
+    "Stunned",
+    "T",
+    "Tile",
+    "Vamp",
+    "Warp",
+    "Zombie"
+  ],
+  "monster_property_phrases": [
+    "Has not noticed you.",
+    "Hard to hit.",
+    "Cannot be transformed.",
+    "Stimulated.",
+    "Cannot naturally regenerate.",
+    "Immune to magic.",
+    "Immune to physical attacks.",
+    "Weak to fire.",
+    "Immune to fire.",
+    "Immune to cream.",
+    "Can fly.",
+    "It moves slowly.",
+    "He is neutral towards you.",
+    "Its movement is fast.",
+    "Deep asleep.",
+    "Its attacks are fast.",
+    "Its attacks are sluggish."
+  ],
+  "_about": "Generated from the game binary's text tables. Numeric stats (HP, damage, speed) are not recoverable this way. match_confidence marks how sure the description->monster pairing is; unmatched descriptions are listed separately.",
+  "inventory_ui": {
+    "open_key": "i",
+    "tabs": [
+      "Items",
+      "Equip",
+      "Brands"
+    ],
+    "tab_switch": "[tab/+] (arrow hints shown; key name to verify)",
+    "item_selection": "press the item's own letter (assigned by the game, differs per item); in the Equip tab the keys are digits",
+    "item_hotkeys": {
+      "u": "Equip / Take / Fuse / Open",
+      "d": "Drop",
+      "r": "Remove (worn items)",
+      "x": "Destroy",
+      "t": "Throw",
+      "h": "Help"
+    },
+    "detail_fields": [
+      "ATK [min,max]",
+      "HIT",
+      "USE (energy type)",
+      "LVR (level requirement; red 'Level too low' when above player level)",
+      "AC (armour)",
+      "Brands (n/3) on weapons",
+      "Gemstones (n/3) on armour",
+      "Charges n/m on charms/staffs"
+    ],
+    "rules": {
+      "capacity": "the inventory has a maximum number of items ('Inventory full' message)",
+      "level_requirement": "items with LVR above the player level cannot be equipped",
+      "enchanting": "each enchantment lowers LVR by 1; raises weapon damage and armour AC; makes staffs/charms recharge faster (a percentage of the current recharge rate)",
+      "altar": "dropping an item on the altar asks 'Offer your X to the God of Pantsu?'",
+      "feisty": "learned by using a zine-like item ('You've learned how to play feisty!')"
+    },
+    "source": "user-supplied description and screenshots (6 inventory screens)"
+  }
+}

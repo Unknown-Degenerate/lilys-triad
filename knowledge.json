@@ -1,0 +1,41 @@
+{
+  "tileset_map": [
+    "点穴♥◆|♣◊▲□◯|月¤",
+    "␣▸◂↑⇓S▣⊗↑↓←→─△▼",
+    "!?♯$%&'()*+,-./",
+    "0123456789:;<=>?",
+    "ABCDEFGHIJKLMNO",
+    "PQRSTUVWXYZ[\\]^",
+    "`abcdefghijklmno",
+    "pqrstuvwxyz{|}~△",
+    "Çü)áâäàæçééèïìîÄÅ",
+    "ÉæÆôöòûùÿÖÜ>>>>>>>>>",
+    ">>>MENU-♦¿--X♠|(~)",
+    "???|░░░|☺☻|♥♦♣♠•◘○",
+    "┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩",
+    "╬╤╧▬▭△▽◁▷●○□■▲▼",
+    "☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼",
+    "¶§▬↨↑↓→←∟↔▲▼!\"#$%&'()"
+  ],
+  "entities": {
+    "@": "player",
+    "#": "wall",
+    " ": "unexplored",
+    ">": "descent_portal",
+    "*_red": "life_seed",
+    "*_pink": "melon_seed",
+    "*_green": "melon_seed",
+    "s_green": "slime_girl",
+    "s_red": "snake",
+    "!_blue": "potion",
+    "?_white": "ink"
+  },
+  "item_effects": {
+    "melon_seed": {
+      "effect": "level_up"
+    },
+    "life_seed": {
+      "effect": "heal_max_hp"
+    }
+  }
+}

@@ -1,0 +1,277 @@
+{
+ "_about": "From the in-game Examine card (HP, ATK damage range, AC, HIT). 'glyph' is what the map shows; Shamir's and the Healer's hash-shaped glyph is stored as 'Ħ' to keep it apart from the wall character '#'. Source: user screenshots, 2026-12-08.",
+ "monsters": {
+  "moon": {
+   "glyph": "p",
+   "hp": 6,
+   "atk": [
+    2,
+    3
+   ],
+   "ac": 1,
+   "hit": 3,
+   "description": "A reverse-flying bird. Resembles a woman's rear. Can fly.",
+   "attacks": [],
+   "notes": "flies"
+  },
+  "qarinah": {
+   "glyph": "4",
+   "hp": 21,
+   "atk": [
+    1,
+    4
+   ],
+   "ac": 3,
+   "hit": 4,
+   "description": "A pretty Hanwu girl wandering the dungeon. Her touch is arousing.",
+   "attacks": [
+    {
+     "name": "Zombify",
+     "special": "Brain death awaits."
+    }
+   ]
+  },
+  "shamir": {
+   "glyph": "Ħ",
+   "hp": 60,
+   "atk": [
+    4,
+    7
+   ],
+   "ac": 6,
+   "hit": 9,
+   "description": "A creeping creature of the earth. Cannot be transformed.",
+   "attacks": [],
+   "notes": "cannot be transformed"
+  },
+  "slime girl": {
+   "glyph": "3",
+   "hp": 16,
+   "atk": [
+    1,
+    4
+   ],
+   "ac": 3,
+   "hit": 2,
+   "description": "A cute Hanwu girl but she's made of goo! Her goop is infectious. Avoid direct hits.",
+   "attacks": [],
+   "notes": "avoid direct hits"
+  },
+  "snake": {
+   "glyph": "s",
+   "hp": 7,
+   "atk": [
+    1,
+    4
+   ],
+   "ac": 1,
+   "hit": 1,
+   "description": "A venomous serpent. Its bite transmits poison.",
+   "attacks": [],
+   "notes": "poison"
+  },
+  "strong fat": {
+   "glyph": "F",
+   "hp": 50,
+   "atk": [
+    8,
+    12
+   ],
+   "ac": 2,
+   "hit": 3,
+   "description": "A masked grappler. Muscular and fat. Its attacks are sluggish.",
+   "attacks": [
+    {
+     "name": "Belly Suplex",
+     "special": "Throw."
+    }
+   ],
+   "notes": "slow attacks; one hit can be 40% of a level-1 character's HP"
+  },
+  "goodboye": {
+   "glyph": "j",
+   "hp": 15,
+   "atk": [
+    3,
+    5
+   ],
+   "ac": 3,
+   "hit": 1,
+   "description": "A dangerous breed of heart eating dogs. Its movement is fast.",
+   "attacks": [
+    {
+     "name": "Guard",
+     "special": "Stands watch."
+    }
+   ],
+   "notes": "fast"
+  },
+  "kobold": {
+   "glyph": "k",
+   "hp": 15,
+   "atk": [
+    3,
+    5
+   ],
+   "ac": 2,
+   "hit": 1,
+   "description": "Ugly dog-faced beast. They enjoy torturing cats.",
+   "attacks": []
+  },
+  "bat": {
+   "glyph": "b"
+  },
+  "ahegao": {
+   "glyph": "A",
+   "hp": 60,
+   "atk": [
+    5,
+    8
+   ],
+   "ac": 7,
+   "hit": 6,
+   "description": "A giant, floating head. Cross-eyed and Nearly blind. Can fly.",
+   "attacks": [],
+   "notes": "flies; nearly blind"
+  },
+  "amos king": {
+   "glyph": "@",
+   "hp": 100,
+   "atk": [
+    5,
+    8
+   ],
+   "ac": 9,
+   "hit": 7,
+   "description": "A rare feline-looking Melonblood. The master of teleportation. Cannot be transformed.",
+   "attacks": [
+    {
+     "name": "Uterus Warp",
+     "special": "Something really bad."
+    }
+   ],
+   "drops": [
+    "Picture Book"
+   ],
+   "notes": "boss; drops the Picture Book that teaches Feisty"
+  },
+  "cordella": {
+   "glyph": "ç",
+   "hp": 10,
+   "atk": [
+    1,
+    2
+   ],
+   "ac": 3,
+   "hit": 1,
+   "description": "Veiled from touch. Her dolls murder strangers.",
+   "attacks": [
+    {
+     "name": "Dolls",
+     "special": "Companion dolls.",
+     "type": "Ranged"
+    }
+   ],
+   "notes": "comes with 5 Dolls (glyph δ)"
+  },
+  "doll": {
+   "glyph": "δ",
+   "hp": 1,
+   "atk": [
+    1,
+    1
+   ],
+   "ac": 0,
+   "hit": 12,
+   "description": "Companion doll modeled after a girl from a popular Hanwu cartoon. Cannot naturally regenerate.",
+   "attacks": [],
+   "notes": "1 HP but hit 12: dangerous in groups"
+  },
+  "healer": {
+   "glyph": "Ħ",
+   "hp": 10,
+   "atk": [
+    1,
+    2
+   ],
+   "ac": 3,
+   "hit": 0,
+   "description": "A beautiful, fox-like healer. Its attacks are sluggish.",
+   "attacks": [
+    {
+     "name": "Growth Spurt",
+     "special": "Cures erectile problems.",
+     "type": "Ranged"
+    },
+    {
+     "name": "Soothe",
+     "special": "Heals an ally.",
+     "type": "Ranged"
+    }
+   ],
+   "notes": "kill first: heals others"
+  },
+  "mimic": {
+   "glyph": "?",
+   "hp": 50,
+   "atk": [
+    2,
+    6
+   ],
+   "ac": 8,
+   "hit": 4,
+   "description": "A dangerous shapeshifter. Likes to sip from juice holes.",
+   "attacks": [
+    {
+     "name": "Tongue Slurp",
+     "special": "Inflicts weakness."
+    }
+   ],
+   "notes": "looks like an item ('?' glyph)"
+  },
+  "protein golem": {
+   "glyph": "8",
+   "hp": 330,
+   "atk": [
+    5,
+    9
+   ],
+   "ac": 10,
+   "hit": 10,
+   "description": "Made from iron and rare minerals. Feeds off protein. Cannot be transformed. Cannot naturally regenerate.",
+   "attacks": [],
+   "notes": "330 HP: do not fight at low level"
+  },
+  "ur-vine": {
+   "glyph": "V",
+   "hp": 50,
+   "atk": [
+    2,
+    4
+   ],
+   "ac": 15,
+   "hit": 4,
+   "description": "Primordial plant horror. Its vines reach with disturbing intent. Hard to hit.",
+   "attacks": [
+    {
+     "name": "Thorns",
+     "special": "Bind."
+    }
+   ],
+   "notes": "AC 15"
+  }
+ },
+ "mechanics": {
+  "altars": {
+   "flow": "stand on the altar tile (altar is the '_' glyph at the middle of a ring of ornaments), press space: '::You kneel to pray::' then a demand.",
+   "demands": {
+    "death": "'She yearns for death.' A monster must die inside the altar's 3x3 area (the altar tile or any of its 8 connected tiles): 'The goddess accepts the death of <name>.' then 'Purity obtained x1.'",
+    "underpants": "'A god desires underpants!' (God of Pantsu). Drop a worn skirt on the altar, answer Yes to 'Offer your Ragged Skirt to the God of Pantsu?'. Accepted: 'The god is pleased by your offering.' Rejected if unused: 'These underpants have not been used. The god rejects them!'",
+    "noise": "'A god demands noise.' Answer Yes to 'Pray to the god of noise?' (red prompt): 'The entire floor rumbles!' then 'Purity obtained x1.' It wakes the whole floor."
+   }
+  },
+  "purity": "the number after the dot in the top bar; +1 per accepted altar demand",
+  "noise": "HUD 'Noise' bar, 7 notches ('=' filled); 'Stealth' value turns orange '§' once noticed",
+  "locked_descents": "no message and no reaction to descend; a crystal has to be collected (and used) to open them; detected by 'descend on the stairs changed nothing' twice"
+ }
+}

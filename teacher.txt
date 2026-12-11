@@ -1,0 +1,107 @@
+# ===========================================================================
+#  ENTRY POINTS  -  everything runs inside Docker through ./rebuild_bots.sh
+#  (running "python3 train.py" on the host fails: torch / stable-baselines3 /
+#   Xvfb live in the image)
+# ===========================================================================
+./rebuild_bots.sh                        # numbered menu of everything below
+./rebuild_bots.sh worker                 # 1. train the goal-conditioned worker   (start here)
+./rebuild_bots.sh manager                # 2. train a learned manager on a frozen worker
+./rebuild_bots.sh flat                   #    baseline: one recurrent policy, no goals
+./rebuild_bots.sh flat-nomem             #    baseline: plain PPO, no LSTM
+./rebuild_bots.sh watch                  # play a trained model on screen (VNC)
+./rebuild_bots.sh shell                  # bash inside the container
+./rebuild_bots.sh test                   # unit tests inside the container
+./rebuild_bots.sh build                  # rebuild the image only
+./rebuild_bots.sh export                 # knowledge bundle -> ./data/knowledge_export and a .zip (see below)
+
+# Which one do I want?
+#   First run      worker      -> models/worker_final.zip (+ checkpoints worker_<n>_steps.zip every 30k steps)
+#   Then           watch       -> play it with the rule-based manager (HeuristicManager in roguebot/core/hierarchy.py)
+#   Optional       manager     -> models/manager_final.zip: learns WHICH goal to pick; then
+#                  MANAGER=models/manager_final.zip ./rebuild_bots.sh watch
+#   Compare        flat / flat-nomem train the same policy without goals / without memory
+#   Pipeline:      worker -> (manager) -> watch.   Old monster_lily_ppo_*.zip checkpoints do NOT load (new observation).
+#
+# Pass a model explicitly:   ./rebuild_bots.sh watch models/worker_30000_steps.zip
+#                            ./rebuild_bots.sh manager models/worker_final.zip
+# With no path it takes worker_final.zip, then flat_final.zip, then the newest checkpoint
+# (the menu lets you choose when several exist and you are at a terminal).
+
+# Options (environment variables, combine freely)
+ENVS=2 ./rebuild_bots.sh worker                  # games in parallel, 1..3 (one virtual display each)
+STEPS=300000 ./rebuild_bots.sh worker            # total training steps (default 1000000)
+LOG_IMAGES=0 ./rebuild_bots.sh worker            # do not write debug images into logs/
+P_RANDOM_GOAL=0.5 ./rebuild_bots.sh worker       # share of random goals while the worker trains (default 0.3)
+PRUNE=1 ./rebuild_bots.sh worker                 # also prune ALL stopped containers / dangling images / networks on this machine
+# Altar answers: ALTAR_OFFER=yes (pantsu offer), ALTAR_NOISE=yes (noise prayer, only above 60% HP)
+# Reward weights (compose environment or -e): R_DEPTH=25 R_EXPLORE=0.02 R_STAIRS_SEEN=1 R_HP_LOSS=10
+#                                             R_FOUNTAIN=5 FOUNTAIN_CAP=3 KEY_DELAY=0.01
+
+# Follow a running training
+docker compose logs -f trainer --tail=100
+#   [Perf :99] ...      ms per step by phase (key / settle / perceive / macro) + OCR calls and cache hits
+#   [Env :99] new floor N (+25)     depth reward paid
+#   [Env :99] altar message '...'   check the wording against the game (altar requirement is a guess)
+# tensorboard --logdir tensorboard   (rollout/ep_rew_mean is logged now)
+
+# Stuck at startup?  (the image has no ps/top; use these from the host)
+docker compose top                                  # which process burns the CPU: python train.py, a game, Xvfb, openbox
+docker stats --no-stream
+docker compose kill -s USR1 trainer                 # python stacks of the trainer into the log, right now
+docker compose logs trainer | grep -A25 "most recent call first"   # (also printed every 90 s until training starts)
+ENVS=1 ./rebuild_bots.sh worker                     # one game only
+#   No '[Training]' line at all = the container runs an older train.py: extract the newest archive over the
+#   project folder and rebuild.  `grep -c Phase train.py` must print 2 or more.
+
+./rebuild_bots.sh probe                             # table: torch matmul/QR/conv timings under each thread/kernel setting + CPU info
+#   Startup now begins with '[TorchEnv] using <config>': each setting is tried in a subprocess with a 60 s
+#   timeout (TORCH_PROBE_TIMEOUT), the first that works is applied and remembered in data/torch_env.json.
+#   TORCH_ENV_PROBE=0 skips this.  If every setting fails it exits with a message instead of hanging.
+#   Found once: the model build sat 17+ min in torch.nn.init.orthogonal_ (a QR decomposition on that CPU).
+#   Orthogonal init is now OFF by default (ORTHO_INIT=1 turns it back on) and a '[Training] torch self-test'
+#   line prints the QR / matmul timings; TORCH_THREADS=N sets torch's thread count.
+
+# Learned glyphs persist in ./data/glyphs_learned.json (shared by all workers). Keep that folder between runs.
+
+# ===========================================================================
+#  WATCHING
+# ===========================================================================
+./rebuild_bots.sh watch                  # then open a VNC viewer on localhost:5900
+MANAGER=models/manager_final.zip ./rebuild_bots.sh watch models/worker_final.zip
+        # If it freezes or loops: sampled actions are the default; add --deterministic only if you want argmax
+        # (deterministic play can repeat one action forever on a screen it does not understand).
+
+# Run on the Steam version, needs X11 on the host (no Docker): needs pip install -r requirements.txt first
+    find ~/.local/share/Steam/steamapps/common -iname monsterlily -type f
+
+    export GAME_PATH="/path/to/steam/.../<game folder>/monsterlily"
+    python watch.py models/worker_final.zip
+
+# ===========================================================================
+#  EXPORTING THE KNOWLEDGE BASE TO ANOTHER MODEL
+# ===========================================================================
+./rebuild_bots.sh export                                # bundle with everything learned so far (glyphs and monster cards learned at run time included)
+python3 tools/export_knowledge.py OUTDIR [--images] [--zip]   # same, outside Docker
+#   OUTDIR/briefing.md    paste into a language model's context (about 9 KB)
+#   OUTDIR/knowledge.json rules, 56 monsters (16 with card stats), items, vocabulary, bot spec, legacy data with conflicts
+#   OUTDIR/glyphs.json    the glyph dictionary;  MANIFEST.json  sha256 of every file + content hash;  evidence/ (--images)
+python3 tools/import_knowledge.py BUNDLE [--into PROJECT] [--apply]   # another bot / project: verify, then merge glyphs + monster stats
+#   Edit game_rules.json when you learn something new (it is the source of truth for the rules), then export again.
+
+# ===========================================================================
+#  TEACHING THE READER FROM SCREENSHOTS
+# ===========================================================================
+python3 tools/harvest_glyphs.py DIR [DIR...]          # dry run: glyphs the reader would learn / mis-mapped glyphs
+python3 tools/harvest_glyphs.py DIR [DIR...] --write  # merge into roguebot/adapters/glyph_seed.json
+python3 tools/learn_cells.py tests/frames/shots [--write]   # non-text map cells: altar tile, ring of ornaments (tools/cell_truth.json)
+#   add a screenshot + its exact text lines to tools/glyph_truth.json first. Screenshots may be any 16:9 game picture
+#   (letterbox bars and a taskbar below are fine).
+
+# ===========================================================================
+#  LABELLING UNKNOWN SCREENS (unchanged)
+# ===========================================================================
+python3 tools/label_screen.py logs/feedback/unknown_99_00000.png --label WORLD_GEN --action wait
+python3 tools/label_screen.py logs/feedback/unknown_99_00004.png --label SOME_POPUP --action key:Return
+python3 tools/label_screen.py --list
+python3 tools/label_screen.py --test some_frame.png
+python3 tools/label_screen.py --remove SOME_POPUP
