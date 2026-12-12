@@ -42,8 +42,17 @@ class MonsterBook:
         """Best guess for what stands on a glyph: the legend name if known, else the glyph if it is unambiguous."""
         if legend_name and self.get(legend_name):
             return self.get(legend_name)
+        if glyph == "X":                       # strategy.txt: the Mimic uses a capital X
+            return self.get("mimic")
         found = self.by_glyph(glyph)
         return found[0] if len(found) == 1 else None
+
+    @staticmethod
+    def impossible_here(entry, floor):
+        """A non-unique monster outside its floor range (a Mimic in disguise)."""
+        if not entry or entry.get("unique") or not entry.get("min_depth"):
+            return False
+        return not entry["min_depth"] <= floor <= entry["max_depth"]
 
     @staticmethod
     def threat(entry, hp):

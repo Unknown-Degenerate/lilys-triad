@@ -41,7 +41,7 @@ from roguebot.core.policy import LilyExtractor
 
 
 class Phase:
-    """Says what the trainer is doing, and keeps saying so every 30 s, so a long silent step is visible."""
+    """Says what the trainer is doing, and repeats it every 10 minutes, so a long silent step is visible."""
 
     def __init__(self):
         self.name, self.t0 = "startup", time.time()
@@ -53,8 +53,10 @@ class Phase:
 
     def _beat(self):
         while True:
-            time.sleep(30)
-            print(f"[Training] still: {self.name} ({int(time.time() - self.t0)}s)", flush=True)
+            time.sleep(600)
+            print(f"[Training] heartbeat: the trainer is still running\n"
+                  f"[Training]   phase: {self.name}\n"
+                  f"[Training]   in this phase for {int(time.time() - self.t0) // 60} min", flush=True)
 
 
 class PhaseCallback(BaseCallback):

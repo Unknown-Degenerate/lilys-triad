@@ -1,0 +1,71 @@
+{
+ "title": "Rogue Elements (RogueElements / RogueEssence based games)",
+ "kind": "graphical",
+ "steam": {
+  "names": [
+   "Rogue Elements",
+   "RogueElements",
+   "PMDO"
+  ],
+  "appids": []
+ },
+ "window_title": "",
+ "executables": {
+  "windows": [
+   "*.exe"
+  ],
+  "linux": [
+   "*.x86_64",
+   "PMDO"
+  ]
+ },
+ "keys": {
+  "N": "KP_8",
+  "S": "KP_2",
+  "W": "KP_4",
+  "E": "KP_6",
+  "NW": "KP_7",
+  "NE": "KP_9",
+  "SW": "KP_1",
+  "SE": "KP_3",
+  "WAIT": "KP_5",
+  "REST": "KP_5",
+  "DESCEND": "Return",
+  "ASCEND": "",
+  "PICKUP": "Return",
+  "EXAMINE": "Tab",
+  "USE": "Return",
+  "EQUIP": "",
+  "THROW": "",
+  "INVENTORY": "Escape",
+  "CANCEL": "Escape",
+  "CONFIRM": "Return"
+ },
+ "player_glyphs": [
+  "@",
+  "☺"
+ ],
+ "cell": null,
+ "ocr_status": true,
+ "death": [
+  "You were defeated",
+  "fainted",
+  "Game Over",
+  "GAME OVER"
+ ],
+ "victory": [
+  "cleared",
+  "Congratulations",
+  "You win",
+  "Mission complete"
+ ],
+ "prompts": [
+  [
+   "Press any key",
+   "space"
+  ]
+ ],
+ "startup": [],
+ "notes": "Unverified profile: the game set behind this name is not standard. Edit keys / patterns to match your build.",
+ "name": "rogueelements"
+}

@@ -53,3 +53,44 @@ Death altar zone: a kill counts on the altar tile or any of its 8 neighbours. Th
 (monster in the altar zone, standing on an altar) and a 'altar_ring' map plane; ALTAR-goal shaping heads for a monster inside the zone while a death demand is pending. 49 tests.
 
 Knowledge export: game_rules.json (source of truth for rules/mechanics), tools/export_knowledge.py, tools/import_knowledge.py, ./rebuild_bots.sh export; deterministic hash-stamped bundle, scrubbed of machine-specific strings, legacy knowledge.json conflicts flagged. 54 tests.
+
+# Patch 2026-12-10
+
+- Actions 13-17: diagonals (y u b n) and THROW. 18 actions: checkpoints from 13 actions no longer load.
+- Speed: map tiles behind the HUD were sent to Tesseract. HUD rows are now OCR'd only when mostly readable, the legend ignores
+  tiles, HUD text is read on the fixed grid, inventory / dialog classification no longer uses OCR, and the unused inventory OCR
+  is gone. Offline on 11 real gameplay frames (cold OCR cache): ~370 ms -> ~100 ms per frame, 3.3 -> 0.5 OCR calls.
+  [Perf] now prints ocr_ms/step. Not yet measured in a live run.
+- Locked descents: "Use the crystal?" was answered No; now Yes. Carried crystal read from the top bar. "The portal splits"
+  is answered (PORTAL_CHOICE). DESCEND sends space on a portal. "Labs N" / "Ward N" count on from the depth they were entered.
+- Monster data: abilities (monsterlily.com) and depth / speed / regen (monster_stats.csv). strategy.txt: medicine on Weak / Rash,
+  X = Mimic, a non-unique monster outside its floor range counts as a Mimic threat. The rest is recorded in game_rules.json.
+- Heartbeat: every 10 minutes, 3 lines (was one line every 30 s).
+
+# Patch 2026-12-10 (b): bots stuck in the start room
+
+- A game with no floor-1 stairs seen after STAIRS_DEADLINE (4000) steps is truncated and a new one starts.
+- Inventory steps cost -0.1 (were -0.01, cheaper than the -0.05 of playing); closed by force after 6 steps (-1), was 40.
+- Life Seed and other item glyphs count as items. Map window 27x16 (was 27x12): a seed 7 rows above the player was cut off.
+- The observation shape changed: delete or move old models/ before training.
+
+# Patch 2026-12-10 (c): urine altar
+
+- "Pee right here?" was answered No. It is now Yes on an altar that demanded urine (No anywhere else).
+- "demands fresh urine" is read as urine (was "fresh"). "pleased with your offering" marks the altar done.
+- The yellow drop in the top bar = bladder ready; the ALTAR goal returns to the altar when it shows and urine is wanted.
+- Removed the old guess that gave -2 for peeing on an altar. Observation shape is unchanged.
+- p is pressed automatically on that altar when the drop shows (the prompt only exists after p).
+
+# v3 2026-12-12: multi-game, cross-platform, three tiers, distributed
+
+- New packages: roguebot/platform (Windows + Linux input, capture, processes, Steam finder + cache, sounds),
+  roguebot/games (profiles, terminal + graphical adapters, generic gym env), roguebot/core (facts, three tiers,
+  loop guard, encounters, supervisor, extractor), roguebot/training, roguebot/distributed; CLI `python -m roguebot`,
+  roguebot.sh / roguebot.cmd. See README.md.
+- Monster Lily: movement h j k l / y u b n (was arrows), REST = numpad 5, EXAMINE (x), actions 18 and 19 added
+  (old checkpoints do not load). Settings enforced by OCR at any resolution: Boomer, Numpad 5 Rest, Auto Pickup Off,
+  Mature Content Original, Icon Graphics Off; SFX / Music never touched (settings_ocr.py replaces the width-based
+  settings_reader for enforcement). Victory screen detected from its text. Windows: SendInput, window capture, real
+  options file. Screen capture goes through platform.capture and is normalised to 1920x1080.
+- Old Dockerfile / compose kept as Dockerfile.legacy / docker-compose.legacy.yml (rebuild_bots.sh points there).

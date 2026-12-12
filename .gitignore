@@ -1,3 +1,15 @@
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+.env
+game/*
+!game/.gitkeep
+shared/*
+!shared/.gitkeep
+models/*
+data/*
+*.bundle
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

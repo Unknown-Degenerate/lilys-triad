@@ -1,0 +1,70 @@
+{
+ "title": "Monster Lily",
+ "kind": "monsterlily",
+ "steam": {
+  "names": [
+   "Monster Lily",
+   "MonsterLily"
+  ],
+  "appids": []
+ },
+ "window_title": "MonsterLily",
+ "executables": {
+  "linux": [
+   "monsterlily",
+   "MonsterLily"
+  ],
+  "windows": [
+   "MonsterLily.exe",
+   "monsterlily.exe",
+   "*.exe"
+  ]
+ },
+ "keys": {
+  "N": "k",
+  "S": "j",
+  "W": "h",
+  "E": "l",
+  "NW": "y",
+  "NE": "u",
+  "SW": "b",
+  "SE": "n",
+  "WAIT": "space",
+  "REST": "KP_5",
+  "DESCEND": ">",
+  "PICKUP": "g",
+  "EXAMINE": "x",
+  "INVENTORY": "i",
+  "CANCEL": "Escape",
+  "CONFIRM": "Return"
+ },
+ "player_glyphs": [
+  "@",
+  "☺"
+ ],
+ "settings": {
+  "Controls": "Boomer",
+  "Icon Graphics": "Off",
+  "Mature Content": "Original",
+  "Auto Pickup": "Off",
+  "Numpad 5": "Rest",
+  "keep": [
+   "SFX Volume",
+   "Music Volume"
+  ]
+ },
+ "death": [
+  "You died",
+  "killed",
+  "Game Over"
+ ],
+ "victory": [
+  "victory",
+  "congratulations",
+  "the end",
+  "you win",
+  "ending"
+ ],
+ "notes": "Full screen, tileset. Movement h j k l / y u b n (Boomer controls), never the numpad. x examines a tile.",
+ "name": "monsterlily"
+}

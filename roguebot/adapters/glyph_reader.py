@@ -354,7 +354,7 @@ class GlyphReader:
         return len(chars)
 
     # ---- map ----------------------------------------------------------------
-    def read_map(self, frame, col0=12, row0=6, cols=27, rows=12):
+    def read_map(self, frame, col0=12, row0=4, cols=27, rows=16):
         """The map window the env expects, as list[list[str]] (rows x cols).
 
         ' ' unexplored, '.' lit floor, a character for any glyph in the dictionary,

@@ -1,7 +1,7 @@
 """Feature extractor for the {"map", "vec"} observation: a small CNN over the map planes
 plus an MLP over the scalars. The recurrent part (LSTM) is added by sb3-contrib's
 MultiInputLstmPolicy on top of these features, so the agent remembers what it saw earlier
-(where the stairs were, which monster just hit it) beyond the 27x12 window.
+(where the stairs were, which monster just hit it) beyond the 27x16 window.
 """
 import torch
 import torch.nn as nn

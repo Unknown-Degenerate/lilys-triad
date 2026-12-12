@@ -3,7 +3,9 @@ opencv-python-headless
 numpy
 pytesseract
 pillow
-python-xlib
+python-xlib; sys_platform == "linux"
+pywinpty; sys_platform == "win32"
+pyte
 gymnasium
 stable-baselines3
 sb3-contrib

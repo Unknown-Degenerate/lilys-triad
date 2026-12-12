@@ -1,0 +1,128 @@
+{
+ "title": "ADOM (Ancient Domains Of Mystery)",
+ "kind": "graphical",
+ "steam": {
+  "names": [
+   "ADOM (Ancient Domains Of Mystery)",
+   "ADOM"
+  ],
+  "appids": [
+   "333300"
+  ]
+ },
+ "executables": {
+  "linux": [
+   "adom",
+   "./adom",
+   "adom-noteye"
+  ],
+  "windows": [
+   "adom.exe",
+   "ADOM.exe"
+  ]
+ },
+ "args": [],
+ "env": {},
+ "size": [
+  80,
+  25
+ ],
+ "keys": {
+  "N": "8",
+  "S": "2",
+  "W": "4",
+  "E": "6",
+  "NW": "7",
+  "NE": "9",
+  "SW": "1",
+  "SE": "3",
+  "WAIT": "5",
+  "REST": "@",
+  "DESCEND": ">",
+  "ASCEND": "<",
+  "PICKUP": ",",
+  "EXAMINE": "l",
+  "USE": "q",
+  "EQUIP": "W",
+  "THROW": "t",
+  "INVENTORY": "i",
+  "CANCEL": "Escape",
+  "CONFIRM": "Return"
+ },
+ "player_glyphs": [
+  "@"
+ ],
+ "glyphs": {
+  "wall": "#",
+  "floor": ".",
+  "door": "+",
+  "stairs_down": ">",
+  "stairs_up": "<",
+  "items": "!?/=\"*$([%]{",
+  "monsters": "letters"
+ },
+ "message_rows": [
+  0,
+  1
+ ],
+ "status_rows": [
+  -2,
+  -1
+ ],
+ "hud": {
+  "depth": "(?:DL|Dlvl):?\\s*(\\d+)",
+  "hp": "H:\\s*(\\d+)\\((\\d+)\\)",
+  "level": "Lvl\\s*(\\d+)"
+ },
+ "death": [
+  "You die",
+  "R\\.I\\.P\\.",
+  "killed by",
+  "Rest in Peace"
+ ],
+ "victory": [
+  "You have won",
+  "won the game",
+  "ultra ending",
+  "Congratulations"
+ ],
+ "prompts": [
+  [
+   "\\[Press SPACE",
+   "space"
+  ],
+  [
+   "\\[MORE\\]",
+   "space"
+  ],
+  [
+   "--More--",
+   "Return"
+  ],
+  [
+   "\\(end\\)",
+   "Return"
+  ],
+  [
+   "Press any key",
+   "space"
+  ],
+  [
+   "\\[ynaq\\]|\\[ynq\\]|\\[yn\\]|\\(y/n\\)",
+   "n"
+  ]
+ ],
+ "startup": [
+  [
+   "Quick start",
+   "q"
+  ],
+  [
+   "new game",
+   "n"
+  ]
+ ],
+ "notes": "Steam SDL build. Character creation and tile recognition need live verification.",
+ "name": "adom",
+ "window_title": "ADOM"
+}

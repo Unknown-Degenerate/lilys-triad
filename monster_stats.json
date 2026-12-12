@@ -1,5 +1,5 @@
 {
- "_about": "From the in-game Examine card (HP, ATK damage range, AC, HIT). 'glyph' is what the map shows; Shamir's and the Healer's hash-shaped glyph is stored as 'Ħ' to keep it apart from the wall character '#'. Source: user screenshots, 2026-12-08.",
+ "_about": "From the in-game Examine card (HP, ATK damage range, AC, HIT). 'glyph' is what the map shows; Shamir's and the Healer's hash-shaped glyph is stored as 'Ħ' to keep it apart from the wall character '#'. Source: user screenshots, 2026-12-08. Extended 2026-12-10 with monsterlily.com/monsters.html (stats, abilities) and monster_stats.csv (depth range, movespeed: lower is faster, regen).",
  "monsters": {
   "moon": {
    "glyph": "p",
@@ -12,7 +12,12 @@
    "hit": 3,
    "description": "A reverse-flying bird. Resembles a woman's rear. Can fly.",
    "attacks": [],
-   "notes": "flies"
+   "notes": "flies",
+   "unique": false,
+   "min_depth": 1,
+   "max_depth": 6,
+   "movespeed": 60,
+   "regen_cooldown": 20
   },
   "qarinah": {
    "glyph": "4",
@@ -29,7 +34,22 @@
      "name": "Zombify",
      "special": "Brain death awaits."
     }
-   ]
+   ],
+   "abilities": [
+    {
+     "name": "Touch",
+     "special": "Arousal (on hit)"
+    },
+    {
+     "name": "Zombify",
+     "special": "Brain death (melee)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 2,
+   "max_depth": 9,
+   "movespeed": 60,
+   "regen_cooldown": 20
   },
   "shamir": {
    "glyph": "Ħ",
@@ -42,7 +62,10 @@
    "hit": 9,
    "description": "A creeping creature of the earth. Cannot be transformed.",
    "attacks": [],
-   "notes": "cannot be transformed"
+   "notes": "cannot be transformed",
+   "unique": true,
+   "movespeed": 60,
+   "regen_cooldown": 1
   },
   "slime girl": {
    "glyph": "3",
@@ -55,7 +78,18 @@
    "hit": 2,
    "description": "A cute Hanwu girl but she's made of goo! Her goop is infectious. Avoid direct hits.",
    "attacks": [],
-   "notes": "avoid direct hits"
+   "notes": "avoid direct hits",
+   "abilities": [
+    {
+     "name": "Slimy Touch",
+     "special": "Rash (on hit)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 3,
+   "max_depth": 10,
+   "movespeed": 60,
+   "regen_cooldown": 5
   },
   "snake": {
    "glyph": "s",
@@ -68,7 +102,18 @@
    "hit": 1,
    "description": "A venomous serpent. Its bite transmits poison.",
    "attacks": [],
-   "notes": "poison"
+   "notes": "poison",
+   "abilities": [
+    {
+     "name": "Venomous Bite",
+     "special": "Poison (on hit)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 1,
+   "max_depth": 6,
+   "movespeed": 60,
+   "regen_cooldown": 20
   },
   "strong fat": {
    "glyph": "F",
@@ -86,7 +131,18 @@
      "special": "Throw."
     }
    ],
-   "notes": "slow attacks; one hit can be 40% of a level-1 character's HP"
+   "notes": "slow attacks; one hit can be 40% of a level-1 character's HP",
+   "abilities": [
+    {
+     "name": "Belly Suplex",
+     "special": "Throw (melee)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 2,
+   "max_depth": 9,
+   "movespeed": 60,
+   "regen_cooldown": 20
   },
   "goodboye": {
    "glyph": "j",
@@ -104,7 +160,18 @@
      "special": "Stands watch."
     }
    ],
-   "notes": "fast"
+   "notes": "fast",
+   "abilities": [
+    {
+     "name": "Guard",
+     "special": "Stands watch (self)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 3,
+   "max_depth": 10,
+   "movespeed": 30,
+   "regen_cooldown": 20
   },
   "kobold": {
    "glyph": "k",
@@ -116,10 +183,27 @@
    "ac": 2,
    "hit": 1,
    "description": "Ugly dog-faced beast. They enjoy torturing cats.",
-   "attacks": []
+   "attacks": [],
+   "unique": false,
+   "min_depth": 2,
+   "max_depth": 10,
+   "movespeed": 60,
+   "regen_cooldown": 20
   },
   "bat": {
-   "glyph": "b"
+   "glyph": "b",
+   "hp": 6,
+   "atk": [
+    2,
+    4
+   ],
+   "ac": 5,
+   "hit": 0,
+   "unique": false,
+   "min_depth": 1,
+   "max_depth": 7,
+   "movespeed": 30,
+   "regen_cooldown": 20
   },
   "ahegao": {
    "glyph": "A",
@@ -132,7 +216,12 @@
    "hit": 6,
    "description": "A giant, floating head. Cross-eyed and Nearly blind. Can fly.",
    "attacks": [],
-   "notes": "flies; nearly blind"
+   "notes": "flies; nearly blind",
+   "unique": false,
+   "min_depth": 7,
+   "max_depth": 14,
+   "movespeed": 60,
+   "regen_cooldown": 20
   },
   "amos king": {
    "glyph": "@",
@@ -153,7 +242,16 @@
    "drops": [
     "Picture Book"
    ],
-   "notes": "boss; drops the Picture Book that teaches Feisty"
+   "notes": "boss; drops the Picture Book that teaches Feisty",
+   "abilities": [
+    {
+     "name": "Uterus Warp",
+     "special": "Severe status effect (melee)"
+    }
+   ],
+   "unique": true,
+   "movespeed": 60,
+   "regen_cooldown": 20
   },
   "cordella": {
    "glyph": "ç",
@@ -172,7 +270,18 @@
      "type": "Ranged"
     }
    ],
-   "notes": "comes with 5 Dolls (glyph δ)"
+   "notes": "comes with 5 Dolls (glyph δ)",
+   "abilities": [
+    {
+     "name": "Dolls",
+     "special": "Companion dolls (ranged)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 3,
+   "max_depth": 10,
+   "movespeed": 60,
+   "regen_cooldown": 20
   },
   "doll": {
    "glyph": "δ",
@@ -209,7 +318,22 @@
      "type": "Ranged"
     }
    ],
-   "notes": "kill first: heals others"
+   "notes": "kill first: heals others",
+   "abilities": [
+    {
+     "name": "Growth Spurt",
+     "special": "Status cure (ranged)"
+    },
+    {
+     "name": "Soothe",
+     "special": "Heals an ally (ranged)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 3,
+   "max_depth": 10,
+   "movespeed": 60,
+   "regen_cooldown": 20
   },
   "mimic": {
    "glyph": "?",
@@ -227,7 +351,18 @@
      "special": "Inflicts weakness."
     }
    ],
-   "notes": "looks like an item ('?' glyph)"
+   "notes": "looks like an item ('?' glyph)",
+   "abilities": [
+    {
+     "name": "Tongue Slurp",
+     "special": "Weakness (melee)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 7,
+   "max_depth": 14,
+   "movespeed": 60,
+   "regen_cooldown": 20
   },
   "protein golem": {
    "glyph": "8",
@@ -240,7 +375,12 @@
    "hit": 10,
    "description": "Made from iron and rare minerals. Feeds off protein. Cannot be transformed. Cannot naturally regenerate.",
    "attacks": [],
-   "notes": "330 HP: do not fight at low level"
+   "notes": "330 HP: do not fight at low level",
+   "unique": false,
+   "min_depth": 22,
+   "max_depth": 28,
+   "movespeed": 60,
+   "regen_cooldown": null
   },
   "ur-vine": {
    "glyph": "V",
@@ -258,7 +398,436 @@
      "special": "Bind."
     }
    ],
-   "notes": "AC 15"
+   "notes": "AC 15",
+   "abilities": [
+    {
+     "name": "Thorns",
+     "special": "Bind (melee)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 4,
+   "max_depth": 11,
+   "movespeed": 60,
+   "regen_cooldown": 10
+  },
+  "stinger": {
+   "hp": 10,
+   "atk": [
+    3,
+    5
+   ],
+   "ac": 1,
+   "hit": 2,
+   "unique": false,
+   "min_depth": 2,
+   "max_depth": 10,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "zombie": {
+   "hp": 40,
+   "atk": [
+    10,
+    13
+   ],
+   "ac": 3,
+   "hit": 5,
+   "unique": false,
+   "min_depth": 8,
+   "max_depth": 15,
+   "movespeed": 60,
+   "regen_cooldown": null,
+   "glyph": "z"
+  },
+  "heavy champion": {
+   "hp": 70,
+   "atk": [
+    7,
+    10
+   ],
+   "ac": 9,
+   "hit": 5,
+   "abilities": [
+    {
+     "name": "Blink",
+     "special": "Teleport (ranged)"
+    },
+    {
+     "name": "Belly Suplex",
+     "special": "Throw (melee)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 9,
+   "max_depth": 16,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "ghoul": {
+   "hp": 50,
+   "atk": [
+    6,
+    10
+   ],
+   "ac": 7,
+   "hit": 5,
+   "unique": false,
+   "min_depth": 9,
+   "max_depth": 16,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "succufaerie": {
+   "hp": 10,
+   "atk": [
+    1,
+    3
+   ],
+   "ac": 7,
+   "hit": 3,
+   "abilities": [
+    {
+     "name": "Blow Kiss",
+     "special": "Stimulates a wild monster (ranged)"
+    },
+    {
+     "name": "Sin Whisper",
+     "special": "1-6 damage (ranged)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 11,
+   "max_depth": 19,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "dreadnut": {
+   "hp": 45,
+   "atk": [
+    6,
+    9
+   ],
+   "ac": 7,
+   "hit": 7,
+   "abilities": [
+    {
+     "name": "Harden",
+     "special": "Brief invulnerability (self)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 12,
+   "max_depth": 19,
+   "movespeed": 60,
+   "regen_cooldown": 5,
+   "glyph": "U"
+  },
+  "naga": {
+   "hp": 35,
+   "atk": [
+    4,
+    6
+   ],
+   "ac": 7,
+   "hit": 4,
+   "unique": false,
+   "min_depth": 12,
+   "max_depth": 19,
+   "movespeed": 60,
+   "regen_cooldown": 10,
+   "glyph": "ñ"
+  },
+  "lamia": {
+   "hp": 70,
+   "atk": [
+    10,
+    13
+   ],
+   "ac": 8,
+   "hit": 6,
+   "abilities": [
+    {
+     "name": "Egg Lay",
+     "special": "Lays eggs (self)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 13,
+   "max_depth": 20,
+   "movespeed": 60,
+   "regen_cooldown": 1
+  },
+  "salamander": {
+   "hp": 60,
+   "atk": [
+    6,
+    10
+   ],
+   "ac": 9,
+   "hit": 8,
+   "abilities": [
+    {
+     "name": "Tar Spit",
+     "special": "Bind (ranged)"
+    },
+    {
+     "name": "Burning",
+     "special": "Fire damage (on hit)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 13,
+   "max_depth": 21,
+   "movespeed": 60,
+   "regen_cooldown": 10
+  },
+  "naga bard": {
+   "hp": 80,
+   "atk": [
+    9,
+    13
+   ],
+   "ac": 10,
+   "hit": 8,
+   "abilities": [
+    {
+     "name": "War Song",
+     "special": "Boosts Naga vitality (self)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 14,
+   "max_depth": 21,
+   "movespeed": 60,
+   "regen_cooldown": 10
+  },
+  "centaur": {
+   "hp": 40,
+   "atk": [
+    6,
+    8
+   ],
+   "ac": 7,
+   "hit": 9,
+   "abilities": [
+    {
+     "name": "Spit Iron",
+     "special": "6-8 damage (ranged)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 14,
+   "max_depth": 21,
+   "movespeed": 60,
+   "regen_cooldown": 20,
+   "glyph": "c"
+  },
+  "manticore": {
+   "hp": 70,
+   "atk": [
+    7,
+    11
+   ],
+   "ac": 8,
+   "hit": 7,
+   "unique": false,
+   "min_depth": 16,
+   "max_depth": 23,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "manjackal": {
+   "hp": 60,
+   "atk": [
+    8,
+    11
+   ],
+   "ac": 9,
+   "hit": 11,
+   "unique": false,
+   "min_depth": 17,
+   "max_depth": 24,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "medusa": {
+   "hp": 30,
+   "atk": [
+    1,
+    3
+   ],
+   "ac": 5,
+   "hit": 9,
+   "abilities": [
+    {
+     "name": "Petrify",
+     "special": "Petrify (ranged)"
+    },
+    {
+     "name": "Lewd Breath",
+     "special": "Excites nearby monsters (area)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 18,
+   "max_depth": 25,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "wild lily": {
+   "hp": 110,
+   "atk": [
+    2,
+    5
+   ],
+   "ac": 12,
+   "hit": 11,
+   "abilities": [
+    {
+     "name": "Hot Spit",
+     "special": "6-9 fire damage, cannot evade (ranged)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 19,
+   "max_depth": 28,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "pudding": {
+   "hp": 100,
+   "atk": [
+    7,
+    10
+   ],
+   "ac": 3,
+   "hit": 9,
+   "unique": false,
+   "min_depth": 21,
+   "max_depth": 28,
+   "movespeed": 60,
+   "regen_cooldown": null
+  },
+  "igor": {
+   "hp": 30,
+   "atk": [
+    14,
+    19
+   ],
+   "ac": 15,
+   "hit": 11,
+   "abilities": [
+    {
+     "name": "Demiglaze",
+     "special": "-8 to your HIT (ranged)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 22,
+   "max_depth": 28,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "sphinx": {
+   "hp": 120,
+   "atk": [
+    4,
+    8
+   ],
+   "ac": 12,
+   "hit": 11,
+   "abilities": [
+    {
+     "name": "Breath of Sand",
+     "special": "4-8 damage, blinding (ranged)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 23,
+   "max_depth": 28,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "cerberus": {
+   "hp": 120,
+   "atk": [
+    4,
+    7
+   ],
+   "ac": 8,
+   "hit": 10,
+   "abilities": [
+    {
+     "name": "Hell-bind",
+     "special": "Binds to you (melee)"
+    },
+    {
+     "name": "Triple Fang",
+     "special": "Three bites (on hit)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 25,
+   "max_depth": 28,
+   "movespeed": 30,
+   "regen_cooldown": 20
+  },
+  "poison lily": {
+   "hp": 110,
+   "atk": [
+    2,
+    8
+   ],
+   "ac": 12,
+   "hit": 11,
+   "abilities": [
+    {
+     "name": "Poison Spit",
+     "special": "Poison, cannot evade (ranged)"
+    }
+   ],
+   "unique": false,
+   "min_depth": 27,
+   "max_depth": 28,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "lilith": {
+   "hp": 55,
+   "atk": [
+    4,
+    8
+   ],
+   "ac": 9,
+   "hit": 7,
+   "abilities": [
+    {
+     "name": "Massage Egg",
+     "special": "4-6 damage (ranged)"
+    },
+    {
+     "name": "Blink",
+     "special": "Teleport (self)"
+    }
+   ],
+   "unique": true,
+   "movespeed": 60,
+   "regen_cooldown": 20
+  },
+  "samson, the rogue": {
+   "hp": 69,
+   "atk": [
+    13,
+    17
+   ],
+   "ac": 6,
+   "hit": 3,
+   "notes": "observed at depth 12; csv: hp 55+7s, hit 2+round(0.5s), ac 5+round(0.5s), s=max(0,depth-10)",
+   "unique": true,
+   "movespeed": 60,
+   "regen_cooldown": 20,
+   "glyph": "β"
   }
  },
  "mechanics": {

@@ -1,0 +1,8 @@
+{"name": "fake", "title": "Fake rogue for tests", "kind": "terminal", "size": [60, 20],
+ "keys": {"N": "k", "S": "j", "W": "h", "E": "l", "NW": "y", "NE": "u", "SW": "b", "SE": "n", "WAIT": "s",
+          "REST": "s", "DESCEND": ">", "PICKUP": ",", "CANCEL": "Escape", "CONFIRM": "Return"},
+ "player_glyphs": ["@"], "glyphs": {"wall": "#", "floor": ".", "stairs_down": ">", "items": "!"},
+ "message_rows": [0], "status_rows": [-1],
+ "hud": {"depth": "Dlvl:(\\d+)", "hp": "HP:(\\d+)\\((\\d+)\\)"},
+ "death": ["You die\\.\\.\\.", "Killed by"], "victory": ["You escaped", "total winner"],
+ "prompts": [["--More--", "Return"]]}

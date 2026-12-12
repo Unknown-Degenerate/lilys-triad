@@ -19,7 +19,12 @@ def log_dir():
 
     /app/logs inside Docker; set LOG_DIR to put them somewhere else (watch.py uses a temp dir).
     """
-    return os.environ.get("LOG_DIR", "/app/logs")
+    if os.environ.get("LOG_DIR"):
+        return os.environ["LOG_DIR"]
+    if os.path.isdir("/app") and os.environ.get("ROGUEBOT_DOCKER") == "1":
+        return "/app/logs"
+    from roguebot.platform import user_data_dir           # desktop / Windows: <user data>/logs
+    return os.path.join(user_data_dir(), "logs")
 
 
 def images_enabled():

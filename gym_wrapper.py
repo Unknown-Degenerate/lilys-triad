@@ -8,9 +8,9 @@ Compared with the first version:
   * a time limit is reported as `truncated`, a death as `terminated` (PPO bootstraps correctly);
   * non-gameplay screens (inventory, dialogs) keep showing the last known map.
 """
-import gymnasium as gym
+from roguebot.compat import gym
 import numpy as np
-from gymnasium import spaces
+from roguebot.compat import spaces
 
 from roguebot.core import features as F
 from roguebot.core.monsters import MonsterBook
@@ -57,6 +57,9 @@ class MonsterLilyGymWrapper(gym.Env):
             n += 1
             unknown += stats is None
             worst = max(worst, self.book.threat(stats, hp))
+            if getattr(self.env, "area", "Hall") == "Hall" and self.book.impossible_here(
+                    stats, getattr(self.env, "best_floor", 1)):      # strategy.txt: treat it as a Mimic
+                worst = max(worst, self.book.threat(self.book.get("mimic"), hp))
         return worst, (unknown / n if n else 0.0)
 
     # observation -----------------------------------------------------------------------
@@ -69,7 +72,7 @@ class MonsterLilyGymWrapper(gym.Env):
         n_alert = sum(1 for m in scan["monsters"] if m[2])
         threat, unknown_near = self.monster_threat(scan, hp, state)
         self.near_threat = threat
-        pending = getattr(e, "altar_requirement", None) == "death" and not getattr(e, "altar_done", False)
+        pending = F.offering_pending(e)
         cap = max(1, getattr(e, "inv_capacity", 26))
         v = [
             hp / mx, mx / 100.0, ui.get("level", 1) / 20.0, getattr(e, "best_floor", ui.get("floor", 1)) / 20.0,

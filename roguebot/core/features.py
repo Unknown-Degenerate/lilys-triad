@@ -1,11 +1,11 @@
-"""Turn the parsed 27x12 map window into things a policy (or a manager) can use.
+"""Turn the parsed 27x16 map window into things a policy (or a manager) can use.
 
 Pure python/numpy: no game, no OpenCV, so it is unit-testable and shared by the gym wrapper
 (observation planes) and the hierarchy (distances to stairs / items / altars / monsters).
 """
 import numpy as np
 
-MAP_H, MAP_W = 12, 27
+MAP_H, MAP_W = 16, 27
 
 # one plane per kind of thing, so the network never has to treat glyph codes as ordered numbers
 PLANES = ["unexplored", "wall", "floor", "player", "stairs", "altar", "fountain", "item_pile",
@@ -13,7 +13,7 @@ PLANES = ["unexplored", "wall", "floor", "player", "stairs", "altar", "fountain"
 N_PLANES = len(PLANES)
 _P = {n: i for i, n in enumerate(PLANES)}
 
-ITEM_SYMBOLS = set("!*$=")             # "?" is handled separately: scroll icon or unreadable glyph
+ITEM_SYMBOLS = set("!*$=\u25c6\u25cf\u2709\u00f7\u00f6")   # + Life Seed, Love Note, Steel Egg, stone      # \u25c6 is the crystal             # "?" is handled separately: scroll icon or unreadable glyph
 ALTAR = {"_", "\\"}
 ALTAR_RING = "\ue000"               # the ornament drawn on the 8 tiles around an altar (private-use code point)
 FOUNTAIN = {"f", "{"}                # 'f' is a fountain, not a monster letter
@@ -60,7 +60,7 @@ def plane_of(cell):
 
 
 def map_planes(grid):
-    """list[list[str]] (<=12 x <=27) -> float32 (N_PLANES, 12, 27) of 0/1."""
+    """list[list[str]] (<=16 x <=27) -> float32 (N_PLANES, 16, 27) of 0/1."""
     out = np.zeros((N_PLANES, MAP_H, MAP_W), np.float32)
     out[_P["unexplored"]] = 1.0
     for y in range(min(len(grid or []), MAP_H)):
@@ -124,12 +124,25 @@ def _altar_zone(res, ring):
     res["player_on_altar"] = res["player"] in centres
 
 
+def offering_pending(env):
+    """An altar demand the player can meet now: a death, or urine with the bladder ready."""
+    need = getattr(env, "altar_requirement", None)
+    if getattr(env, "altar_done", False):
+        return False
+    return need == "death" or (need == "urine" and getattr(env, "bladder_ready", False))
+
+
 def manhattan(a, b):
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
+def chebyshev(a, b):
+    """Moves needed with 8-way movement."""
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+
+
 def nearest(player, points):
-    """Manhattan distance to the nearest of points, or None."""
+    """Chebyshev (8-way) to the nearest of points, or None."""
     if player is None or not points:
         return None
-    return min(manhattan(player, (p[0], p[1])) for p in points)
+    return min(chebyshev(player, (p[0], p[1])) for p in points)

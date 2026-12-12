@@ -10,6 +10,7 @@ unchanged HUD region is never read twice.
 """
 import hashlib
 import os
+import time
 
 import cv2
 import numpy as np
@@ -92,6 +93,7 @@ class CachedOCR:
         self.backend, self.name = backend, backend.name
         self._memo, self._max = {}, max_entries
         self.calls = self.hits = 0
+        self.seconds = 0.0
 
     def read(self, roi_bgr, psm=6, scale=2):
         key = (hashlib.md5(np.ascontiguousarray(roi_bgr).tobytes()).digest(), roi_bgr.shape, psm, scale)
@@ -99,7 +101,9 @@ class CachedOCR:
             self.hits += 1
             return self._memo[key]
         self.calls += 1
+        t0 = time.time()
         text = self.backend.read(roi_bgr, psm, scale)
+        self.seconds += time.time() - t0
         if len(self._memo) >= self._max:
             self._memo.clear()
         self._memo[key] = text

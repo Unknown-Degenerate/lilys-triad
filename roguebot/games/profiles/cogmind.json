@@ -1,0 +1,74 @@
+{
+ "title": "Cogmind",
+ "kind": "graphical",
+ "steam": {
+  "names": [
+   "Cogmind"
+  ],
+  "appids": [
+   "722730"
+  ]
+ },
+ "window_title": "Cogmind",
+ "executables": {
+  "windows": [
+   "COGMIND.exe",
+   "cogmind.exe"
+  ],
+  "linux": [
+   "COGMIND.exe"
+  ]
+ },
+ "wine_on_linux": true,
+ "keys": {
+  "N": "KP_8",
+  "S": "KP_2",
+  "W": "KP_4",
+  "E": "KP_6",
+  "NW": "KP_7",
+  "NE": "KP_9",
+  "SW": "KP_1",
+  "SE": "KP_3",
+  "WAIT": ".",
+  "REST": "KP_5",
+  "DESCEND": ">",
+  "ASCEND": "<",
+  "PICKUP": "g",
+  "EXAMINE": "x",
+  "USE": "Return",
+  "EQUIP": "e",
+  "THROW": "f",
+  "INVENTORY": "i",
+  "CANCEL": "Escape",
+  "CONFIRM": "Return"
+ },
+ "player_glyphs": [
+  "@"
+ ],
+ "cell": null,
+ "ocr_status": true,
+ "death": [
+  "CORE DESTROYED",
+  "Core destroyed",
+  "You have been destroyed"
+ ],
+ "victory": [
+  "WIN",
+  "You escaped",
+  "Escaped"
+ ],
+ "prompts": [
+  [
+   "Press any key",
+   "space"
+  ]
+ ],
+ "startup": [
+  [
+   "New Game",
+   "Return"
+  ]
+ ],
+ "notes": "Run in ASCII mode with the 'Tiles: ASCII' option for best glyph learning. Windows build; on Linux it needs Wine.",
+ "name": "cogmind"
+}

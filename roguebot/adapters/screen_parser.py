@@ -2,17 +2,17 @@ import os
 import hashlib
 import cv2
 import numpy as np
-import mss
 import re
 
 from .screen_classifier import classify_static, pink_frame_box, yes_no_prompt
 from .screen_labels import ScreenLabels
 from .examine_reader import legend_glyph, parse_card
 from .glyph_reader import GlyphReader
+from .inventory_reader import InventoryReader
 from .ocr_backend import get_ocr
 
 KNOWLEDGE_BASE = {
-    "statuses": ["Lust", "Zomb", "Stealth", "Noise", "Rash", "Purity"],
+    "statuses": ["Lust", "Zomb", "Stealth", "Noise", "Rash", "Purity", "Weak"],
     "entities": {
         "@": "player",
         "s": "snake",
@@ -38,8 +38,8 @@ OCR_TIMEOUT = 6
 class MonsterLilyScreenParser:
     def __init__(self, discovery_manager, tileset_path="tileset.png"):
         self.discovery = discovery_manager
-        self.sct = mss.mss()
-        self.monitor = self.sct.monitors[1]
+        from roguebot.platform.capture import ScreenGrabber
+        self.grabber = ScreenGrabber()          # mss on Linux (X display) and Windows (game window / monitor)
         self.last_frame_hash = None
         self.last_state = None
         self.last_extra = {}
@@ -64,8 +64,8 @@ class MonsterLilyScreenParser:
         self.templates = {} if self.use_glyphs else self._load_tileset(tileset_path)
 
     def capture(self):
-        frame = np.array(self.sct.grab(self.monitor))
-        return cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
+        from .glyph_reader import normalise
+        return normalise(self.grabber.grab())   # any 16:9 picture (and letterboxed / taskbar captures) -> 1920x1080
 
     def _preprocess_for_ocr(self, image_roi, scale=2):
         """Faster OCR: grayscale, upscale 2x, and threshold."""
@@ -100,8 +100,15 @@ class MonsterLilyScreenParser:
         text = None
         if self.use_glyphs:
             lines = []
-            for row in self.glyphs.read_rows(frame, x, y, w, h):
-                if row["unknown"] == 0:
+            # HUD and message text sit on the global grid. Searching for a sub-grid offset there (as dialogs
+            # need) locks onto the map tiles behind the text and garbles it.
+            hud = rect in (self.R_LEFT_HUD, self.R_HUD_RIGHT, self.R_MESSAGES, self.R_DEATH)
+            for row in self.glyphs.read_rows(frame, x, y, w, h, offset=(0, 0) if hud else None):
+                if rect == self.R_LEFT_HUD:
+                    row = self._legend_part(row)
+                    if row is None:
+                        continue
+                if row["unknown"] == 0 or not self._looks_like_text(row):
                     lines.append(self.glyphs.row_text(row))
                     continue
                 # Only this row has a glyph the dictionary does not know yet: OCR just the row
@@ -115,12 +122,35 @@ class MonsterLilyScreenParser:
         cache[key] = text
         return text
 
+    # The dungeon is drawn behind the HUD regions, so wall and floor tiles end up in the same
+    # rows as the text. Sending those to Tesseract cost 0.5-0.9 s per step (see CHANGES.md).
+    @staticmethod
+    def _looks_like_text(row):
+        """OCR is only worth it for a mostly-readable row with a few glyphs still unknown."""
+        known = sum(1 for c in row["chars"] if c != "?" and c.isalnum())
+        return known >= 3 and known >= row["unknown"]
+
+    @staticmethod
+    def _legend_part(row):
+        """Cut a left-HUD row at the first wide gap; None when it is only map tiles."""
+        if row["col0"] > 2:                       # statuses and legend start at column 0-2
+            return None
+        chars, gap, end = row["chars"], 0, len(row["chars"])
+        for i, c in enumerate(chars):
+            gap = gap + 1 if c == " " else 0
+            if gap == 3:
+                end = i - 2
+                break
+        keys = [(c, k) for c, k in row["keys"] if c < row["col0"] + end]
+        return dict(row, chars=chars[:end], keys=keys, ncols=end,
+                    unknown=sum(1 for c in chars[:end] if c == "?"), fg=row["fg"][:end])
+
     def _hud_text(self, frame):
         return self._read_text(frame, self.R_HUD_RIGHT)
 
     def _is_gameplay(self, frame):
         """Positive gameplay detection: the right-hand HUD shows HP / LV / Hall."""
-        return re.search(r"(HP|LV|Hall)\s*:?\s*\d", self._hud_text(frame)) is not None
+        return re.search(r"(HP|LV|Hall|Labs|Ward)\s*:?\s*\d", self._hud_text(frame)) is not None
 
     def classify_screen(self, frame):
         """Return the screen type. Extra info (e.g. menu cursor) goes in self.last_extra."""
@@ -146,7 +176,11 @@ class MonsterLilyScreenParser:
             gx, gy = x0 // 30 * 30, (y0 // 36 + 1) * 36
             text = self._read_text(frame, (gx, gy, (x1 + 29) // 30 * 30 - gx + 30, (y1 // 36 - y0 // 36 - 1) * 36))
             low = " ".join(re.sub(r"[^a-z ]", " ", text.lower()).split())
-            if "collect" in low or "automatic" in low:
+            if "crystal" in low:
+                kind = "use_crystal"
+            elif "pee right here" in low:
+                kind = "pee"
+            elif "collect" in low or "automatic" in low:
                 kind = "collect_items"
             elif "noise" in low:
                 kind = "altar_noise"          # "Pray to the god of noise?" (red frame)
@@ -174,14 +208,18 @@ class MonsterLilyScreenParser:
             x0, y0, x1, y1 = box
             if x0 < 0.5 * width and (x1 - x0) / width >= 0.30:
                 # Large left panel: the Content Preference screen.
+                # An item list / detail pair also lands here: recognise it without OCR.
+                if self._inventory_tabs(frame):
+                    return "MODAL"
+                if self._is_gameplay(frame):          # the HUD is visible: not the first-launch screen
+                    return "MODAL"
                 text = self._extract_text(crop(0.08, 0.18, 0.49, 0.76), psm=6).lower()
                 text = " ".join(re.sub(r"[^a-z ]", " ", text).split())
                 if "content" in text or "original mode" in text or "lighter" in text:
                     return "FIRST_LAUNCH"
                 return "MODAL"
             if x0 >= 0.4 * width:
-                inv = self._extract_text(crop(0.48, 0.12, 0.98, 0.62), psm=6).lower()
-                if "items" in inv and "equip" in inv:
+                if self._inventory_tabs(frame):
                     return "INVENTORY"
                 return "MODAL"
 
@@ -197,6 +235,12 @@ class MonsterLilyScreenParser:
             self.last_extra = {"label_name": hit["label"], "label_action": hit["action"]}
             return "LABELED"
         return "UNKNOWN"
+
+    def _inventory_tabs(self, frame):
+        """True when the inventory list is open (exact glyph read, no OCR)."""
+        if not hasattr(self, "_inv_probe"):
+            self._inv_probe = InventoryReader(self.glyphs)
+        return self._inv_probe.read_list(frame) is not None
 
     def parse_inventory(self, frame):
         """Parses inventory items, checking for level lock (red text)."""
@@ -243,6 +287,12 @@ class MonsterLilyScreenParser:
 
         active_statuses = []
         enemy_legend = {}
+        # remember how far each legend row reaches: its letters must not be read as monsters on the map
+        self._legend_ends = {}
+        for r in self.glyphs.read_rows(frame, *self.R_LEFT_HUD, offset=(0, 0)):
+            part = self._legend_part(r)
+            if part is not None and self._looks_like_text(part):
+                self._legend_ends[part["row"]] = part["col0"] + part["ncols"]
 
         if "Rash" in text:
             active_statuses.append("Rash")
@@ -271,7 +321,7 @@ class MonsterLilyScreenParser:
     def parse_ui(self, frame):
         # "valid" is False when the HUD could not be read: the numbers are then defaults and
         # the reward code must not treat them as real changes.
-        ui_data = {"hp": 30, "max_hp": 30, "level": 1, "floor": 1, "detected": False, "ac": 10, "valid": False,
+        ui_data = {"hp": 30, "max_hp": 30, "level": 1, "floor": 1, "detected": False, "ac": 10, "valid": False, "area": "Hall", "crystal": False, "bladder": False,
                    "purity": 0, "noise": 0}
 
         # Noise bar under the "Noise" label: 7 cells, filled ones are '=' (orange), empty ones '-'.
@@ -283,12 +333,16 @@ class MonsterLilyScreenParser:
             m = re.search(r"●\s*(\d+)", self.glyphs.row_text(row))
             if m:
                 ui_data["purity"] = int(m.group(1))
+            if "\u25c6" in self.glyphs.row_text(row):      # the carried crystal is shown in the top bar
+                ui_data["crystal"] = True
+            if "\u2666" in self.glyphs.row_text(row):      # yellow drop: the bladder is full enough to offer
+                ui_data["bladder"] = True
 
         ui_text = self._hud_text(frame)          # same text _is_gameplay already read
 
         hp_match = re.search(r"HP:\s*(\d+)/(\d+)", ui_text)
         lv_match = re.search(r"LV:\s*(\d+)", ui_text)
-        floor_match = re.search(r"Hall\s*(\d+)", ui_text)
+        floor_match = re.search(r"(Hall|Labs|Ward)\s*(\d+)", ui_text)
 
         if hp_match:
             ui_data["valid"] = True
@@ -297,7 +351,7 @@ class MonsterLilyScreenParser:
         if lv_match:
             ui_data["level"] = int(lv_match.group(1))
         if floor_match:
-            ui_data["floor"] = int(floor_match.group(1))
+            ui_data["area"], ui_data["floor"] = floor_match.group(1), int(floor_match.group(2))
         ac_match = re.search(r"AC:\s*(-?\d+)", ui_text)
         if ac_match:
             ui_data["ac"] = int(ac_match.group(1))
@@ -354,9 +408,14 @@ class MonsterLilyScreenParser:
         return templates
 
     def parse_map(self, frame):
-        """27x12 window around the player (the game keeps the player at col 25, row 12)."""
+        """27x16 window around the player (the game keeps the player at col 25, row 12)."""
         if self.use_glyphs:
-            return self.glyphs.read_map(frame)
+            grid = self.glyphs.read_map(frame)
+            for row, end in getattr(self, "_legend_ends", {}).items():
+                if 4 <= row < 4 + len(grid):
+                    for x in range(max(0, min(end - 12, len(grid[0])))):
+                        grid[row - 4][x] = " "
+            return grid
         return self._parse_map_templates(frame)
 
     def _parse_map_templates(self, frame):
@@ -449,9 +508,6 @@ class MonsterLilyScreenParser:
             state["enemy_legend"] = legend
             state["message_log"] = self.parse_message_log(frame)
             state["map"] = self.parse_map(frame)
-
-        elif screen_type == "INVENTORY":
-            state["inventory"] = self.parse_inventory(frame)
 
         elif screen_type == "MODAL":
             # Read the dialog where it actually is (examine cards sit top-left, altar / story boxes at the

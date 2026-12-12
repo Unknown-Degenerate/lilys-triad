@@ -79,3 +79,42 @@ def test_new_dialogs_are_recognised(parse):
     assert state["ui"]["area"] == "Labs" and state["ui"]["floor"] == 1
     state, _ = parse("portal_hint")
     assert state["ui"]["crystal"] and any("[space]: Descend" in l for l in state["message_log"])
+
+
+def test_items_the_bot_used_to_ignore():
+    s = F.scan(grid(c10_3="\u25cf", c11_3="\u00f6"))
+    assert s["items"] == [(10, 3), (11, 3)] and not s["monsters"]
+
+
+def test_urine_altar_flow():
+    e = bare_env()
+    e.altar_requirement, e.altar_done, e.prayers, e._last_modal = None, False, 0, ""
+    e.r_pray, e.r_altar_death = 1.0, 30.0
+    e._note_altar_text("| ::You kneel to pray:: |\n| *whisper* A god demands fresh |\n| urine. |")
+    assert e.altar_requirement == "urine"
+    ask = {"prompt_kind": "pee"}
+    assert not e._prompt_yes(ask)                      # not on the altar
+    e.under_tile = "_"
+    assert e._prompt_yes(ask)
+    e.bladder_ready = False
+    assert not F.offering_pending(e)
+    e.bladder_ready = True
+    assert F.offering_pending(e)
+    e.monsters = None
+    assert e._note_modal({"modal_text": "| The god is pleased with your |\n| offering. |"}) == 5.0
+    assert e.altar_done and not e._prompt_yes(ask)
+
+
+def test_p_is_pressed_on_the_altar_when_the_bladder_is_full():
+    e = bare_env()
+    e.altar_requirement, e.altar_done = "urine", False
+    pressed = []
+    e.controller = type("C", (), {"send_key": lambda self, k, delay=None: pressed.append(k)})()
+    e.parser = type("P", (), {"process_frame": lambda self: ({"screen_type": "MODAL"}, None)})()
+    ring = {f"c{x}_{y}": "\ue000" for x in (12, 13, 14) for y in (7, 8, 9) if (x, y) != (13, 8)}
+    on_altar = {"screen_type": "GAMEPLAY", "map": grid(c13_8="@", **ring), "ui": {"bladder": True}}
+    e._offer_if_ready(dict(on_altar, ui={"bladder": False}), None)
+    e._offer_if_ready(dict(on_altar, map=grid(c13_8="@")), None)
+    assert pressed == []
+    e._offer_if_ready(on_altar, None)
+    assert pressed == ["p"] and e.under_tile == "_"

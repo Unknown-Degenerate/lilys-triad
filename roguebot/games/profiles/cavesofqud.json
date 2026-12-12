@@ -1,0 +1,77 @@
+{
+ "title": "Caves of Qud",
+ "kind": "graphical",
+ "steam": {
+  "names": [
+   "Caves of Qud"
+  ],
+  "appids": [
+   "333640"
+  ]
+ },
+ "window_title": "Caves of Qud",
+ "executables": {
+  "windows": [
+   "CoQ.exe"
+  ],
+  "linux": [
+   "CoQ.x86_64"
+  ]
+ },
+ "keys": {
+  "N": "KP_8",
+  "S": "KP_2",
+  "W": "KP_4",
+  "E": "KP_6",
+  "NW": "KP_7",
+  "NE": "KP_9",
+  "SW": "KP_1",
+  "SE": "KP_3",
+  "WAIT": "KP_5",
+  "REST": "Z",
+  "DESCEND": ">",
+  "ASCEND": "<",
+  "PICKUP": "g",
+  "EXAMINE": "l",
+  "USE": "a",
+  "EQUIP": "e",
+  "THROW": "t",
+  "INVENTORY": "i",
+  "CANCEL": "Escape",
+  "CONFIRM": "space"
+ },
+ "player_glyphs": [
+  "@",
+  "☺"
+ ],
+ "cell": null,
+ "ocr_status": true,
+ "death": [
+  "You died",
+  "You have died",
+  "Rest in peace"
+ ],
+ "victory": [
+  "Congratulations",
+  "You have won",
+  "ending"
+ ],
+ "prompts": [
+  [
+   "\\[space\\]",
+   "space"
+  ],
+  [
+   "Press any key",
+   "space"
+  ]
+ ],
+ "startup": [
+  [
+   "New Game",
+   "Return"
+  ]
+ ],
+ "notes": "Classic UI with ASCII tiles recommended (Options > Display > use tiles: off).",
+ "name": "cavesofqud"
+}

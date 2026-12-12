@@ -26,9 +26,9 @@ import re
 from dataclasses import dataclass, field
 from enum import IntEnum
 
-import gymnasium as gym
+from roguebot.compat import gym
 import numpy as np
-from gymnasium import spaces
+from roguebot.compat import spaces
 
 from roguebot.core import features as F
 
@@ -61,6 +61,7 @@ class Facts:
     prayers: int = 0                 # times we knelt at an altar on this floor
     death_pending: bool = False      # an altar demanded a death and has not accepted one yet
     altar_done: bool = False
+    pee_ready: bool = False          # the altar wants urine and the bladder is ready
     locked: bool = False             # the descent needs a crystal
     crystals: int = 0
     threat: float = 0.0              # worst hit of a nearby monster / current HP
@@ -82,7 +83,7 @@ class Facts:
     def threatened(self):
         """An alerted monster is next to the player."""
         p = self.player
-        return p is not None and any(m[2] and F.manhattan(p, m[:2]) <= 1 for m in self.scan["monsters"])
+        return p is not None and any(m[2] and F.chebyshev(p, m[:2]) <= 1 for m in self.scan["monsters"])
 
     @property
     def monsters_near(self):
@@ -103,6 +104,7 @@ def read_facts(wrapper):
         gear_score=float(sum(gs.values())) if gs else 0.0,
         prayers=getattr(e, "prayers", 0), altar_done=getattr(e, "altar_done", False),
         death_pending=getattr(e, "altar_requirement", None) == "death" and not getattr(e, "altar_done", False),
+        pee_ready=F.offering_pending(e) and getattr(e, "altar_requirement", None) == "urine",
         locked=getattr(e, "stairs_locked", False), crystals=getattr(e, "crystals", 0),
         threat=getattr(wrapper, "near_threat", 0.0),
         floor_steps=getattr(e, "floor_steps", 0), scan=F.scan(wrapper._grid))
@@ -189,8 +191,8 @@ class HeuristicManager:
             return Goal.LOOT
         d_altar = f.dist("altars")
         if d_altar is not None and d_altar <= 8 and (
-                (f.prayers == 0 and calm) or (f.death_pending and not f.altar_done)):
-            return Goal.ALTAR                # first visit: pray; a death demand: fight next to the altar
+                (f.prayers == 0 and calm) or (f.death_pending and not f.altar_done) or f.pee_ready):
+            return Goal.ALTAR                # pray; fight next to it for a death demand; pee on it for urine
         if f.scan["stairs"] and f.hp_frac >= self.descend_hp and f.floor_steps >= self.min_floor_steps \
                 and (not f.locked or f.crystals > 0):            # a locked descent needs a crystal first
             return Goal.DESCEND

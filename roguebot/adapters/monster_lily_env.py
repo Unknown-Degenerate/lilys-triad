@@ -7,16 +7,18 @@ import sys
 from .examine_reader import clean_lines
 from roguebot.core import features as F
 from roguebot.core.monsters import MonsterBook
-from .controller import Controller
+from roguebot.platform import IS_WINDOWS
+from roguebot.platform import process as proc_util
+from roguebot.platform.input import GameController
 from .screen_parser import MonsterLilyScreenParser
-from .settings_reader import read_settings, ROW_NAMES
+from .settings_ocr import SettingsFixer, patch_options, read_settings as read_settings_ocr
 from .knowledge_learner import KnowledgeLearner
 from .inventory_reader import InventoryReader
 from .log_images import images_enabled, save_image, log_dir
 from .enchant_tracker import EnchantTracker
 
 
-ENV_VERSION = "2026-12-07.1 (reward fixes: tile under player, depth + exploration, proportional HP loss, truncation, perf probe)"
+ENV_VERSION = "2026-12-12.1 (vi keys hjkl/yubn, REST on numpad 5, EXAMINE, OCR settings enforcement, Windows support)"
 
 
 def _envf(name, default):
@@ -26,18 +28,25 @@ def _envf(name, default):
 # Cells of the 27x12 map window that never count as walkable / are not "a tile you can stand on".
 WALL_GLYPHS = {"#", " ", "?"}
 ITEM_GLYPHS = {"%", "!", "?", "*", "$", "=", "|", "/", "\\", "(", ")", "["}
-MOVES = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0)}
+MOVES = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0),
+         "UP_LEFT": (-1, -1), "UP_RIGHT": (1, -1), "DOWN_LEFT": (-1, 1), "DOWN_RIGHT": (1, 1)}
+DIAGONALS = ("UP_LEFT", "UP_RIGHT", "DOWN_LEFT", "DOWN_RIGHT")
 
 
 class MonsterLilyEnv:
     def __init__(self, discovery_manager, game_path=None):
         # Read GAME_PATH from environment, fallback to default
         self.game_path = game_path or os.environ.get("GAME_PATH", "/app/game/MonsterLily/monsterlily")
-        self.controller = Controller()
+        self.controller = GameController(window_name="MonsterLily")
         self.parser = MonsterLilyScreenParser(discovery_manager)
         self.proc = None
         self.steps = 0
         self.max_steps = 15000
+        # Floor 1: a game whose '>' has not been seen after this many steps is thrown away (0 = off).
+        self.stairs_deadline = int(os.environ.get("STAIRS_DEADLINE", "4000"))
+        # A step with the inventory open must cost more than a step of play, or hiding there pays off.
+        self.r_inv_step = _envf("R_INV_STEP", "-0.1")
+        self.r_inv_forced = _envf("R_INV_FORCED", "-1")
 
         self.prev_hp = 30
         self.prev_max_hp = 30
@@ -72,13 +81,14 @@ class MonsterLilyEnv:
         self.crystals = 0                   # crystals in the bag (from the inventory scan)
         self.monsters = MonsterBook()
         self._last_modal = ""
+        self.area, self._area_offset, self._hud_crystal = "Hall", {"Hall": 0}, False
         self.prayers, self.altar_done, self.altar_visited = 0, False, False
 
         self.best_floor = 1
         self._floor_pending = None
         self.floor_known_best = 0
         self.floor_steps = 0
-        self.stairs_seen_floor = False
+        self.stairs_seen_floor = self.stairs_listed = False
         self.under_tile = " "                                 # glyph of the tile the player stands on
         self.fountain_uses = 0
         self.truncated = False
@@ -101,8 +111,7 @@ class MonsterLilyEnv:
         print(f"[Env] monster_lily_env {ENV_VERSION}", flush=True)
         self._settings_changed = False
         self._settings_passes = 0
-        self._settings_presses = {}
-        self._settings_gaveup = set()
+        self.settings_fixer = SettingsFixer(log=lambda m: print(m, flush=True))
 
         self.action_map = {
             0: "UP", 1: "DOWN", 2: "LEFT", 3: "RIGHT",
@@ -114,13 +123,21 @@ class MonsterLilyEnv:
             10: "USE_ITEM",          # next scroll/potion/other consumable, round-robin
             11: "EQUIP_BEST",        # equip the best weapon/armour whose level requirement is met
             12: "DROP_WORST_ARMOR",  # drop the weakest spare armour ('d'); on an altar this is the offering
+            # appended so the numbers above keep their meaning
+            13: "UP_LEFT", 14: "UP_RIGHT", 15: "DOWN_LEFT", 16: "DOWN_RIGHT",   # y u b n
+            17: "THROW",             # t -> pick an item -> the game targets an enemy -> Enter
+            18: "REST",              # numpad 5 (the settings map Numpad 5 to Rest)
+            19: "EXAMINE",           # x: examine the nearest unknown thing, learn its card, close it
         }
+        keys = os.environ.get("DIAGONAL_KEYS", "y,u,b,n").split(",")
+        self.diagonal_keys = dict(zip(DIAGONALS, (k.strip() for k in keys)))
+        self.portal_choice = os.environ.get("PORTAL_CHOICE", "2")    # "The portal splits": 1 Ward, 2 Labs
         self.inv_capacity = int(os.environ.get("INV_CAPACITY", "26"))
         self.inv_count = 0
         self._item_cache = {}                       # item name -> parsed detail
         self._use_index = 0
         self.equipped_score = {"weapon": 0.0, "armor": 10.0}     # Fist / Ragged Skirt at the start
-        self.inv_max_steps = int(os.environ.get("INV_MAX_STEPS", "40"))
+        self.inv_max_steps = int(os.environ.get("INV_MAX_STEPS", "6"))
         self.altar_offer = os.environ.get("ALTAR_OFFER", "yes").lower()   # answer to "Offer your X to the God of Pantsu?"
         self._last_msgs = []
         self.num_actions = len(self.action_map)
@@ -162,18 +179,7 @@ class MonsterLilyEnv:
         "Overwrite last save?" dialog instead of exiting, so a bare terminate()+wait()
         hangs forever (and with SubprocVecEnv one hung worker stalls all of them).
         """
-        proc = self.proc
-        if not proc or proc.poll() is not None:
-            return
-        try:
-            proc.terminate()
-            proc.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                print("[Env WARNING] game process did not die after SIGKILL", flush=True)
+        proc_util.stop(self.proc, grace=3.0)       # whole process tree, bounded (Windows: taskkill /T)
 
     # Where the game keeps its per-user data (platformdirs: <XDG_DATA_HOME>/<app name>).
     DATA_DIR_NAME = "Monster Lily"
@@ -187,8 +193,10 @@ class MonsterLilyEnv:
         next to the project) only when the worker's own copy does not exist yet; the game
         rewrites it afterwards as usual. ISOLATE_HOME=0 restores the shared HOME.
         """
-        if os.environ.get("ISOLATE_HOME", "1") == "0":
-            return os.path.join(os.path.expanduser("~"), ".local", "share", self.DATA_DIR_NAME)
+        in_docker = os.path.exists("/.dockerenv") or os.environ.get("ROGUEBOT_DOCKER") == "1"
+        if os.environ.get("ISOLATE_HOME", "1" if in_docker else "0") == "0":
+            # the user's own install (desktop / Windows / Steam): use the real options file, only patch it
+            return self._user_data_dir()
         home = os.path.join(os.environ.get("ML_HOME_BASE", "/tmp/mlhome"), display_id)
         env["HOME"] = home
         env["XDG_DATA_HOME"] = os.path.join(home, ".local", "share")
@@ -204,6 +212,16 @@ class MonsterLilyEnv:
             print(f"[Env] Seeded {target} from {template}", flush=True)
         return data_dir
 
+    def _user_data_dir(self):
+        """The game's real per-user data folder (options-fullgame.json lives there)."""
+        if IS_WINDOWS:
+            bases = [os.environ.get("APPDATA", ""), os.environ.get("LOCALAPPDATA", ""),
+                     os.path.join(os.path.expanduser("~"), "Documents", "My Games")]
+        else:
+            bases = [os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")]
+        cands = [os.path.join(b, n) for b in bases if b for n in (self.DATA_DIR_NAME, "MonsterLily", "Kasha Club/Monster Lily")]
+        return next((c for c in cands if os.path.exists(os.path.join(c, self.OPTIONS_FILE))), cands[0])
+
     def _read_seed(self, data_dir):
         """Seed of the world just generated (the game logs 'Generated game with SEED n')."""
         try:
@@ -217,57 +235,39 @@ class MonsterLilyEnv:
         self._stop_game()
 
         if not os.path.exists(self.game_path):
-            print(f"[FATAL] Game not found at {self.game_path}")
-            sys.exit(1)
+            raise FileNotFoundError(f"Monster Lily not found at {self.game_path} (use --game-dir or GAME_PATH)")
 
         game_dir = os.path.abspath(os.path.dirname(self.game_path))
         game_binary = os.path.basename(self.game_path)
 
         env = os.environ.copy()
-        env["SDL_VIDEODRIVER"] = "x11"
-        env["LIBGL_ALWAYS_SOFTWARE"] = "1"
-        env["LD_LIBRARY_PATH"] = f"{game_dir}:" + env.get("LD_LIBRARY_PATH", "")
-        display_id_for_home = env.get("DISPLAY", ":99").replace(":", "")
+        if not IS_WINDOWS:
+            env["SDL_VIDEODRIVER"] = "x11"
+            env.setdefault("LIBGL_ALWAYS_SOFTWARE", "1" if os.environ.get("ROGUEBOT_DOCKER") == "1" else "0")
+            env["LD_LIBRARY_PATH"] = f"{game_dir}:" + env.get("LD_LIBRARY_PATH", "")
+        display_id_for_home = env.get("DISPLAY", ":99").replace(":", "") or "0"
         self.data_dir = self._prepare_home(env, display_id_for_home)
+        # options that are certain (auto pickup off, icon graphics off, full screen) are written before launch;
+        # SFX / music volume are kept as they are. The rest is enforced on the SETTINGS screen.
+        patch_options(os.path.join(self.data_dir, self.OPTIONS_FILE), log=lambda m: print(m, flush=True))
 
-        print(f"[Env] Launching {game_binary} on {env.get('DISPLAY')} at {game_dir}")
-
-        # Redirect game logs to a file per display
+        print(f"[Env] Launching {game_binary} on {env.get('DISPLAY', 'desktop')} at {game_dir}")
         os.makedirs(log_dir(), exist_ok=True)
-        display_id = env.get("DISPLAY", ":99").replace(":", "")
-        log_file = open(f"{log_dir()}/game_{display_id}.log", "w")
-
-        self.proc = subprocess.Popen(
-            [f"./{game_binary}"],
-            env=env,
-            cwd=game_dir,
-            stdout=log_file,
-            stderr=subprocess.STDOUT,
-        )
-        # Bind keyboard input to this exact game process, not whichever
-        # window happens to have focus on the worker's X display.
+        display_id = env.get("DISPLAY", ":99").replace(":", "") or "0"
+        cmd = [self.game_path] if IS_WINDOWS else [f"./{game_binary}"]
+        self.proc = proc_util.launch(cmd, cwd=game_dir, env=env, log_path=f"{log_dir()}/game_{display_id}.log")
+        # Bind keyboard input to this exact game process, not whichever window happens to have focus.
         self.controller.display = env.get("DISPLAY", ":0")
         self.controller.set_target_pid(self.proc.pid)
 
-        # Force fullscreen
         time.sleep(3)
-        try:
-            subprocess.run(
-                ["wmctrl", "-r", "MonsterLily", "-e", "0,0,0,1920,1080"],
-                env=env,
-                timeout=3,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            subprocess.run(
-                ["wmctrl", "-r", "MonsterLily", "-b", "add,fullscreen"],
-                env=env,
-                timeout=3,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except Exception:
-            pass
+        if not IS_WINDOWS:                              # force full screen on X11 (the options file asks for it too)
+            for args in (["wmctrl", "-r", "MonsterLily", "-e", "0,0,0,1920,1080"],
+                         ["wmctrl", "-r", "MonsterLily", "-b", "add,fullscreen"]):
+                try:
+                    subprocess.run(args, env=env, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except Exception:
+                    pass
 
     def _log_options_file(self):
         """Print the game's options file (path and content) once settings are verified."""
@@ -281,33 +281,15 @@ class MonsterLilyEnv:
             return None
 
     def _settings_next_key(self, frame):
-        """Decide the next key to bring the SETTINGS screen to the target.
+        """Next key to bring the SETTINGS screen to the target (settings_ocr.TARGET).
 
-        Returns a key name, "WAIT" (nothing to press yet) or None (all rows match).
-        Closed loop: each call re-reads the screen, so a missed or repeated key
-        is corrected on the next iteration.
-        """
-        info = read_settings(frame)
-        wrong = [r for r in info["wrong"] if r not in self._settings_gaveup]
-        if not wrong:
-            return None
-        cur = info["cursor"]
-        if cur is None:
-            return "WAIT"
-        row = wrong[0]
-        if cur < row:
-            return "Down"
-        if cur > row:
-            return "Up"
-        presses = self._settings_presses.get(row, 0)
-        if presses >= 36:
-            print(f"[Env] WARNING: could not set '{ROW_NAMES[row]}' to target; giving up on it.")
-            self._settings_gaveup.add(row)
-            return "WAIT"
-        self._settings_presses[row] = presses + 1
-        self._settings_changed = True
-        key = "Right" if presses < 12 else "Left"
-        print(f"[Env] Settings: '{ROW_NAMES[row]}' differs from target; pressing {key}.")
+        Returns a key name, "WAIT" (nothing to press yet) or None (all rows match). Closed loop: every call
+        re-reads the screen. SFX / Music volume are never pressed."""
+        reading = read_settings_ocr(frame)
+        key = self.settings_fixer.next_key(reading)
+        if key in ("Left", "Right"):
+            self._settings_changed = True
+            print(f"[Env] Settings: {reading.get('cursor')!r} reads {reading['rows'].get(reading.get('cursor'))!r}; pressing {key}.")
         return key
 
     def reset(self):
@@ -419,7 +401,7 @@ class MonsterLilyEnv:
                             if self._settings_changed:
                                 self._settings_passes += 1
                                 self._settings_changed = False
-                                self._settings_presses.clear()
+                                self.settings_fixer = SettingsFixer(log=lambda m: print(m, flush=True))
                                 if self._settings_passes >= 3:
                                     print(f"[Env {disp}] WARNING: settings still not at target after "
                                           f"{self._settings_passes} passes; continuing anyway.")
@@ -516,10 +498,15 @@ class MonsterLilyEnv:
         self.fountain_uses = 0
         self.truncated = False
         self._last_modal = ""
+        self.area, self._area_offset, self._hud_crystal = "Hall", {"Hall": 0}, False
+        self.crystals = 0
+        self.bladder_ready = False
 
     def _new_floor_trackers(self):
         self.altar_requirement = None        # altars are per floor
         self.stairs_locked, self.descend_noops, self.crystal_rewarded = False, 0, False
+        self.floor_unlocked = False
+        self.offer_tries = 0
         self.prayers, self.altar_done, self.altar_visited = 0, False, False
         self.floor_known_best = -1          # -1: take the first frame of the floor as the baseline
         self.floor_steps = 0
@@ -607,7 +594,7 @@ class MonsterLilyEnv:
 
     def _note_tab(self, tab, items):
         """Feed a tab the bot has just read to the enchantment tracker."""
-        if tab == "Items":
+        if tab == "Items" and not getattr(self, "_hud_crystal", False):
             before = self.crystals
             self.crystals = sum(it.get("qty", 1) or 1 for it in items if "crystal" in it["name"].lower())
             if self.stairs_locked and self.crystals < before:           # used on the stairs: they open
@@ -776,6 +763,10 @@ class MonsterLilyEnv:
                 and "crystal" not in it["name"].lower()]
         if crystals and self.stairs_locked:
             cons = crystals                          # a crystal opens a locked descent; use it only for that
+        ailing = any(a in s.lower() for s in getattr(self, "active_statuses", []) for a in ("rash", "weak"))
+        medicine = [it for it in lst["items"] if "medicine" in it["name"].lower()]
+        if medicine and ailing and not (crystals and self.stairs_locked):
+            cons, self._use_index = medicine, 0       # strategy.txt: medicine heals Weak and Rash
         done = False
         if cons:
             item = cons[self._use_index % len(cons)]
@@ -801,9 +792,71 @@ class MonsterLilyEnv:
         self._finish_inventory()
         return done
 
+    def _wait_dialog(self, rect, needle, tries=6):
+        """Poll one screen rectangle with the glyph reader until it contains `needle`."""
+        x, y, w, h = rect
+        for _ in range(tries):
+            time.sleep(0.08)
+            frame = self.parser.capture()
+            rows = self.parser.glyphs.read_rows(frame, x, y, w, h)
+            lines = [self.parser.glyphs.row_text(r) for r in rows]
+            if any(needle in ln for ln in lines):
+                return lines
+        return None
+
+    THROW_LIST_RECT = (33 * 30, 3 * 36, 27 * 30, 26 * 36)
+    THROW_AIM_RECT = (6 * 30, 19 * 36, 40 * 30, 10 * 36)
+    THROW_ITEM_RX = re.compile(r"^\|?\s*([a-z]) (\S) (.+?)\s*\|?$")
+
+    def _throw(self):
+        """t -> choose an item (Steel Egg first) -> the game auto-targets an enemy -> Enter.
+
+        Nothing is pressed without a monster in view, and Enter is only sent once the targeting
+        dialog has actually been read."""
+        disp = os.environ.get("DISPLAY", ":99")
+        if not F.scan(self.prev_map)["monsters"]:
+            return False
+        self.controller.send_key("t", delay=0.05)
+        lines = self._wait_dialog(self.THROW_LIST_RECT, "Throw what")
+        if not lines:
+            return False                      # nothing throwable; any other dialog is handled by step()
+        items = [m.groups() for m in map(self.THROW_ITEM_RX.match, lines) if m]
+        if not items:
+            self.controller.send_key("Escape", delay=0.1)
+            return False
+        key, _, name = next((i for i in items if i[2].startswith("Steel Egg")), items[0])
+        self.controller.send_key(key, delay=0.05)
+        if not self._wait_dialog(self.THROW_AIM_RECT, "Confirm"):
+            self.controller.send_key("Escape", delay=0.1)
+            return False
+        self.controller.send_key("Return", delay=0.1)
+        print(f"[Env {disp}] threw {name}", flush=True)
+        self.enchants.invalidate()
+        return True
+
+    def _offer_if_ready(self, state, frame):
+        """"Pee right here?" only appears when the player presses p with a full bladder, so press it
+        when standing on an altar that wants urine. At most twice per floor if nothing comes of it."""
+        if not (state.get("screen_type") == "GAMEPLAY" and self.altar_requirement == "urine"
+                and not self.altar_done and (state.get("ui") or {}).get("bladder")
+                and self.offer_tries < 2 and F.scan(state.get("map") or [])["player_on_altar"]):
+            return state, frame
+        self.offer_tries += 1
+        self.under_tile = "_"
+        print(f"[Env {os.environ.get('DISPLAY', ':99')}] on the altar with a full bladder: pressing p", flush=True)
+        self.controller.send_key("p", delay=0.1)
+        time.sleep(0.15)
+        state, frame = self.parser.process_frame()
+        return self._clear_prompts(state, frame)
+
     def _prompt_yes(self, state):
         """Which dialogs are answered Yes. Everything else gets No."""
         kind = state.get("prompt_kind")
+        if kind == "use_crystal":                    # "Use the crystal?" opens a locked descent
+            return True
+        if kind == "pee":                            # "Pee right here?": only as an offering the altar asked for
+            return (self.under_tile in ("_", "\\") and self.altar_requirement == "urine"
+                    and not self.altar_done)
         if kind == "altar_offer":                    # "Offer your Ragged Skirt to the God of Pantsu?"
             return self.altar_offer == "yes"
         if kind == "altar_noise":                    # "Pray to the god of noise?" -> the whole floor wakes up
@@ -839,6 +892,11 @@ class MonsterLilyEnv:
             time.sleep(0.15)
             state, frame = self.parser.process_frame()
             attempts += 1
+        if state.get("screen_type") == "MODAL" and "portal splits" in (state.get("modal_text") or "").lower():
+            print(f"[Env {disp}] The portal splits -> choosing {self.portal_choice}", flush=True)
+            self.controller.send_key(self.portal_choice, delay=0.1)
+            time.sleep(0.3)
+            state, frame = self.parser.process_frame()
         return state, frame
 
     # ------------------------------------------------------------------ reward helpers
@@ -875,7 +933,7 @@ class MonsterLilyEnv:
     # then, once a monster dies on the altar: "The goddess accepts the death of Bat." / "Purity obtained x1."
     # Only the "death" demand has been seen; any other word after "yearns for" is stored and logged.
     PRAY_RX = re.compile(r"kneel to pray", re.I)
-    DEMAND_RX = re.compile(r"(?:yearns? for|desires?|demands?) (?:a |an |the )?([a-z]+)", re.I)   # death / underpants / noise
+    DEMAND_RX = re.compile(r"(?:yearns? for|desires?|demands?) (?:a |an |the )?(?:fresh )?([a-z]+)", re.I)   # death / underpants / noise / urine
     ACCEPT_RX = re.compile(r"goddess accepts the death of ([A-Za-z' -]+)", re.I)
 
     def _note_altar_text(self, text):
@@ -909,7 +967,13 @@ class MonsterLilyEnv:
             print(f"[Env {os.environ.get('DISPLAY', ':99')}] learned monster {card['name']}: hp {card['hp']} "
                   f"atk {card['atk']} ac {card.get('ac')} hit {card.get('hit')}", flush=True)
         reward = self._note_altar_text(text)
+        if "pleased with your offering" in " ".join(clean_lines(text)).lower():
+            self.altar_done = True
         flat = " ".join(ln for ln in clean_lines(text) if ln)
+        if "barrier fades" in flat.lower() and not getattr(self, "floor_unlocked", False):
+            self.floor_unlocked, self.stairs_locked, self.descend_noops = True, False, 0
+            reward += self.r_unlock
+            print(f"[Env {os.environ.get('DISPLAY', ':99')}] barrier faded, descent unlocked (+{self.r_unlock:.0f})", flush=True)
         for rx, value, name in self.EVENT_RULES:               # "The god is pleased by your offering." etc.
             if rx.search(flat):
                 reward += value
@@ -938,6 +1002,11 @@ class MonsterLilyEnv:
         """Depth and exploration reward. Both are high-water marks, so they cannot be farmed."""
         reward = 0.0
         floor = ui.get("floor", self.best_floor)
+        if ui.get("valid") and "area" in ui:
+            # Labs / Ward restart their numbering at 1: count them on from the depth where they were entered.
+            offsets = self.__dict__.setdefault("_area_offset", {"Hall": 0})
+            self.area = ui["area"]
+            floor += offsets.setdefault(self.area, self.best_floor)
         if self.best_floor < floor <= self.best_floor + self.max_floor_jump:
             if self._floor_pending == floor:          # same reading twice in a row: not an OCR slip
                 reward += self.r_depth * (floor - self.best_floor)
@@ -967,7 +1036,8 @@ class MonsterLilyEnv:
         if pf["n"] and pf["n"] % 100 == 0:
             n = pf["n"]
             ocr = getattr(self.parser, "ocr", None)
-            extra = f" ocr calls={ocr.calls} cache_hits={ocr.hits}" if ocr else ""
+            extra = (f" ocr calls={ocr.calls} cache_hits={ocr.hits} ocr_ms/step={ocr.seconds / n * 1000:.0f}"
+                     if ocr else "")
             print(f"[Perf {os.environ.get('DISPLAY', ':99')}] avg ms/step over {n}: key={pf['key']/n*1000:.0f} "
                   f"settle={pf['settle']/n*1000:.0f} perceive={pf['perceive']/n*1000:.0f} "
                   f"macro={pf['macro']/n*1000:.0f}{extra}", flush=True)
@@ -981,7 +1051,45 @@ class MonsterLilyEnv:
                 return
             time.sleep(0.03)
 
-    MACROS = ("EQUIP_BEST", "DROP_WORST_ARMOR", "USE_ITEM")
+    MACROS = ("EQUIP_BEST", "DROP_WORST_ARMOR", "USE_ITEM", "THROW", "EXAMINE")
+
+    VICTORY_RX = re.compile(r"victory|congratulation|you win|you won|the end\b|ending|escaped", re.I)
+
+    def _is_victory(self, state, frame):
+        """The victory screen of Monster Lily has not been captured yet: any non-gameplay screen whose text reads
+        like an ending counts. OCR is rate-limited (one look per 10 such frames)."""
+        self._unk_count = getattr(self, "_unk_count", 0) + 1
+        if self._unk_count % 10 != 1 or frame is None:
+            return False
+        try:
+            text = self.parser._extract_text(frame, psm=6)
+        except Exception:
+            return False
+        return bool(self.VICTORY_RX.search(text or ""))
+
+    def _examine(self, max_tabs=8):
+        """x opens 'Examine <thing>?' on the nearest thing; Tab cycles; Enter shows its card (HP / ATK / AC / HIT),
+        which _note_modal stores in the monster book. Prefers a monster the book does not know yet. Bounded."""
+        self.controller.send_key("x", delay=0.15)
+        for _ in range(max_tabs):
+            state, _ = self.parser.process_frame()
+            text = (state.get("modal_text") or state.get("prompt_text") or "")
+            m = re.search(r"Examine (.+?)\?", text)
+            if not m:
+                break
+            name = m.group(1).strip()
+            known = self.monsters.get(name.lower()) is not None if hasattr(self.monsters, "get") else False
+            if not known and "item pile" not in name.lower():
+                self.controller.send_key("Return", delay=0.2)
+                state, _ = self.parser.process_frame()
+                self._note_modal(state)
+                break
+            self.controller.send_key("Tab", delay=0.1)
+        for _ in range(3):                                # close card / prompt; only while something is open
+            state, _ = self.parser.process_frame()
+            if state.get("screen_type") not in ("MODAL", "YES_NO_PROMPT", "INVENTORY"):
+                break
+            self.controller.send_key("Escape", delay=0.1)
 
     def step(self, action_idx):
         step_start_time = time.time()
@@ -992,10 +1100,25 @@ class MonsterLilyEnv:
         before_sig = self.parser.last_frame_hash
 
         t0 = time.time()
-        keys = {"UP": "Up", "DOWN": "Down", "LEFT": "Left", "RIGHT": "Right", "WAIT": "space",
-                "DESCEND": "greater", "PICKUP": "g", "PEE": "p", "OPEN_INV": "i"}
+        # Boomer controls: vi keys move the character (h left, j down, k up, l right; y u b n diagonals).
+        # They are also hotkeys in menus and prompts (h = Help, y / n = Yes / No), so movement is only sent in
+        # plain gameplay. Numpad 5 is mapped to Rest in the settings.
+        keys = {"WAIT": "space", "DESCEND": "greater", "PICKUP": "g", "PEE": "p", "OPEN_INV": "i", "REST": "KP_5"}
+        moves = {"UP": "k", "DOWN": "j", "LEFT": "h", "RIGHT": "l"}
+        if action_str == "DESCEND" and self.under_tile == ">":
+            keys["DESCEND"] = "space"                     # the portal prompt says "[space]: Descend"
         if action_str in keys:
             self.controller.send_key(keys[action_str])
+        elif action_str in moves:
+            if self._last_screen_type == "GAMEPLAY":
+                self.controller.send_key(moves[action_str])
+        elif action_str == "EXAMINE":
+            if self._last_screen_type == "GAMEPLAY":
+                self._examine()
+        elif action_str in DIAGONALS:
+            # y / n answer prompts and u / b are item hotkeys: only send them during plain gameplay
+            if self._last_screen_type == "GAMEPLAY":
+                self.controller.send_key(self.diagonal_keys[action_str])
         elif action_str == "CANCEL":
             # In gameplay Escape opens the Save-and-Quit confirmation ("Overwrite last
             # save?"), so only send it when a menu/dialog is actually open.
@@ -1007,6 +1130,9 @@ class MonsterLilyEnv:
             self._drop_worst_armor()
         elif action_str == "USE_ITEM":
             self._use_item()
+        elif action_str == "THROW":
+            if self._last_screen_type == "GAMEPLAY":
+                self._throw()
         t1 = time.time()
 
         if action_str not in self.MACROS:
@@ -1015,6 +1141,7 @@ class MonsterLilyEnv:
         state, frame = self.parser.process_frame()
         state, frame = self._clear_prompts(state, frame)
         state, frame = self._wait_out_loading(state, frame)
+        state, frame = self._offer_if_ready(state, frame)
         t3 = time.time()
         pf = self.perf
         pf["n"] += 1
@@ -1023,11 +1150,15 @@ class MonsterLilyEnv:
         pf["perceive"] += t3 - t2
         self._perf_report()
 
+        if state.get("screen_type") in ("UNKNOWN",) + self.TERMINAL_SCREENS and self._is_victory(state, frame):
+            print(f"[Env {os.environ.get('DISPLAY', ':99')}] VICTORY screen (step {self.steps})", flush=True)
+            state["screen_type"] = "VICTORY"
+            return state, float(os.environ.get("R_VICTORY", "500")), True, {"outcome": "victory", "floor": self.best_floor}
         if state.get("screen_type") in self.TERMINAL_SCREENS:
             disp = os.environ.get("DISPLAY", ":99")
             print(f"[Env {disp}] Episode ended on {state['screen_type']} "
                   f"(step {self.steps}, after {self._last_action}) - treating as death.", flush=True)
-            return state, -200.0, True, {"terminal_screen": state["screen_type"], "floor": self.best_floor}
+            return state, -200.0, True, {"terminal_screen": state["screen_type"], "floor": self.best_floor, "outcome": "death"}
         self._last_screen_type = state.get("screen_type", "GAMEPLAY")
         if state.get("screen_type") == "GAMEPLAY":
             self.learner.observe(state, frame, self.steps)
@@ -1049,17 +1180,19 @@ class MonsterLilyEnv:
         if state["screen_type"] == "DEATH":
             reward = -200.0
             done = True
+            self._death_outcome = True
 
         elif state["screen_type"] == "MODAL":
             # Since Escape closes inventory and modals, this breaks any loop.
             reward = -0.1 + self._note_modal(state)   # small cost for dialogs, altar dialogs pay out
-            self.controller.send_key("Escape")
+            says_space = "[space]" in (state.get("modal_text") or "")
+            self.controller.send_key("space" if says_space else "Escape")
 
         elif state["screen_type"] == "INVENTORY":
             # The inventory may stay open while the policy works in it (equip, altar drop,
             # Feisty zine); it is forced shut after INV_MAX_STEPS steps in a row.
             self._inv_streak += 1
-            reward = -0.01
+            reward = self.r_inv_step
             seen = self._inv_reader().read_list(frame)
             if seen and seen.get("tab") in ("Items", "Equip"):
                 self._note_tab(seen["tab"], seen["items"])
@@ -1067,7 +1200,7 @@ class MonsterLilyEnv:
                 print(f"[Env {os.environ.get('DISPLAY', ':99')}] Inventory open for {self._inv_streak} steps; closing it.", flush=True)
                 state, frame = self._close_menus(state, frame)
                 self._inv_streak = 0
-                reward = -0.5
+                reward = self.r_inv_forced
 
         elif state["screen_type"] == "GAMEPLAY":
             ui = state.get("ui", {})
@@ -1087,6 +1220,16 @@ class MonsterLilyEnv:
                 self.under_tile = "_"
             px, py = self._find_player(curr_map)
             new_lines = [l for l in (state.get("message_log") or []) if l not in self._last_msgs]
+            if any("[space]: Descend" in l for l in (state.get("message_log") or [])):
+                self.under_tile = ">"
+            if hud_ok:
+                self.bladder_ready = bool(ui.get("bladder"))
+                held = bool(ui.get("crystal"))
+                if held or self._hud_crystal:
+                    self.crystals, self._hud_crystal = int(held), held
+            if any("picked up a crystal" in l.lower() for l in new_lines) and not self.crystal_rewarded:
+                self.crystal_rewarded = True
+                reward += self.r_crystal
             self._note_descend(action_str, before_sig)
 
             if px != -1 and py != -1:
@@ -1095,15 +1238,12 @@ class MonsterLilyEnv:
                     if not self.altar_visited:
                         self.altar_visited = True
                         reward += self.r_altar_visit
-                    if action_str == "PEE":                      # (old rule, wording of that demand not seen yet)
-                        reward += 15.0 if self.altar_requirement == "purity" else -2.0
-
                 if action_str == "WAIT" and under in ("f", "{") and self.fountain_uses < self.fountain_cap:
                     self.fountain_uses += 1
                     reward += self.r_fountain
 
                 if curr_hp < (curr_max * 0.5):
-                    for ax, ay in ((px, py - 1), (px, py + 1), (px - 1, py), (px + 1, py)):
+                    for ax, ay in [(px + dx, py + dy) for n, (dx, dy) in MOVES.items()]:
                         if 0 <= ay < len(curr_map) and 0 <= ax < len(curr_map[0]) and curr_map[ay][ax].endswith("_alerted"):
                             reward -= 2.0
 
@@ -1127,6 +1267,18 @@ class MonsterLilyEnv:
             self.prev_map = curr_map
 
         info = {"enchant_value": self.enchants.best, "floor": self.best_floor, "under": self.under_tile}
+        if done and state.get("screen_type") == "DEATH":
+            info["outcome"] = "death"
+        # the '>' can be outside the map window, so the legend ("> Descent") counts as found too
+        if any("descent" in n.lower() for n in (state.get("enemy_legend") or {}).values()):
+            self.stairs_listed = True
+        if (not done and self.stairs_deadline and self.steps >= self.stairs_deadline
+                and self.best_floor == 1 and not (self.stairs_seen_floor or self.stairs_listed)):
+            print(f"[Env {os.environ.get('DISPLAY', ':99')}] no stairs found on floor 1 after {self.steps} steps; "
+                  "discarding this game and starting a new one", flush=True)
+            done = True
+            self.truncated = True
+            info["truncated"] = True
         if self.steps >= self.max_steps and not done:
             done = True
             self.truncated = True

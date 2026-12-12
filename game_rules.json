@@ -190,28 +190,40 @@
  ],
  "input": {
   "keys": {
-   "UP": "Up arrow",
-   "DOWN": "Down arrow",
-   "LEFT": "Left arrow",
-   "RIGHT": "Right arrow",
+   "UP": "k",
+   "DOWN": "j",
+   "LEFT": "h",
+   "RIGHT": "l",
    "WAIT": "space (also rest, and prayer when standing on an altar)",
    "DESCEND": ">",
    "PICKUP": "g",
    "PEE": "p",
    "OPEN_INV": "i",
    "CANCEL": "Escape, only while a menu or dialog is open",
-   "ACTIONS_MENU": "a"
+   "ACTIONS_MENU": "a",
+   "UP_LEFT": "y",
+   "UP_RIGHT": "u",
+   "DOWN_LEFT": "b",
+   "DOWN_RIGHT": "n",
+   "REST": "numpad 5 (Numpad 5 = Rest in the settings)",
+   "EXAMINE": "x (then Tab to cycle, Enter to open the card)"
   },
   "macros": [
    "USE_ITEM",
    "EQUIP_BEST",
-   "DROP_WORST_ARMOR"
+   "DROP_WORST_ARMOR",
+   "UP_LEFT",
+   "UP_RIGHT",
+   "DOWN_LEFT",
+   "DOWN_RIGHT",
+   "THROW"
   ],
   "danger": "Escape during plain gameplay opens the 'Overwrite last save?' (save and quit) box: never send it unless a menu or dialog is open.",
   "provenance": [
    "code",
    "capture"
-  ]
+  ],
+  "movement_note": "Boomer controls: vi keys move the character; never the numpad or arrows in gameplay. Arrows are still used inside menus (settings screen)."
  },
  "bot_actions": [
   "UP",
@@ -226,7 +238,12 @@
   "CANCEL",
   "USE_ITEM",
   "EQUIP_BEST",
-  "DROP_WORST_ARMOR"
+  "DROP_WORST_ARMOR",
+  "UP_LEFT",
+  "UP_RIGHT",
+  "DOWN_LEFT",
+  "DOWN_RIGHT",
+  "THROW"
  ],
  "settings": {
   "options_template": {
@@ -254,7 +271,7 @@
    ],
    "selected_default": true
   },
-  "target": "Numpad 5 = Rest, Icon Graphics = Off, everything else default; auto-pickup answered No ('Collect items automatically?')",
+  "target": "Controls = Boomer, Numpad 5 = Rest, Auto Pickup = Off, Mature Content = Original, Icon Graphics = Off; SFX and Music volume are left as found; everything else untouched. Read with OCR at any resolution (adapters/settings_ocr.py).",
   "provenance": [
    "user",
    "code"
@@ -387,10 +404,33 @@
  "open_questions": [
   "What a locked staircase looks like on the map, and whether collecting the crystal is enough",
   "What makes a skirt 'used' for the God of Pantsu",
-  "Which key opens examine, and whether it costs a turn",
   "What purity is for",
   "A full-frame capture of the real SETTINGS screen (only a cropped panel exists)",
   "What the status icons in the top bar mean (yellow drop, blue yen-like sign)",
-  "Whether the Picture Book drop from Amos King is guaranteed, and its item name"
- ]
+  "Whether the Picture Book drop from Amos King is guaranteed, and its item name",
+  "What the victory screen looks like (detected from its text for now)",
+  "Stored codes of controls / kp5 / adult_ascii in options-fullgame.json (enforced on screen instead)"
+ ],
+ "player_strategy": {
+  "provenance": [
+   "user"
+  ],
+  "notes": [
+   "mimic uses a bigcase X as a glyhph\nmedicine heals weak rash and can remove pregnancy (this can and will kill Amos King after it teleports away)",
+   "strategies: forge trick-- If you offer up armor to a Pantsu god, they will cleanse off whatever stones are attached and give them back. ",
+   "Gag is really strong mid game+. It shuts down the Mimic's bad effect, and shuts down any attack named \"Spit\" as well as anything that alludes to mouth based attack.",
+   "Any non unique enemy in a impossible floor is a mimic and should be treated as such"
+  ]
+ },
+ "areas_and_portals": {
+  "provenance": [
+   "capture"
+  ],
+  "notes": [
+   "The HUD says 'Hall N', then 'Labs N' (numbering restarts).",
+   "Locked descent: carry the crystal, answer Yes to 'Use the crystal?', 'The barrier fades!', then [space]: Descend.",
+   "'The portal splits...': 1 = Ward, 2 = Labs.",
+   "t: 'Throw what?' list, item letter, then Enter confirm / Tab switch / Esc cancel."
+  ]
+ }
 }

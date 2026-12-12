@@ -1,50 +1,27 @@
-FROM python:3.10-slim
+# One image for every role: coordinator, actor (games on virtual displays), learner.
+FROM python:3.11-slim-bookworm
 
-ENV DEBIAN_FRONTEND=noninteractive
-ENV DISPLAY=:99
-ENV PYTHONUNBUFFERED=1
-ENV OMP_THREAD_LIMIT=1
+ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 OMP_THREAD_LIMIT=1 \
+    ROGUEBOT_DOCKER=1 ROGUEBOT_DATA=/shared/data ROGUEBOT_MODELS=/shared/models ROGUEBOT_CACHE=/shared/cache
 
-# Removed steamcmd; added libc6-i386 just in case the game needs 32-bit libs
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    xvfb x11vnc openbox xauth iproute2 \
-    libsdl2-2.0-0 libsdl2-image-2.0-0 libsdl2-ttf-2.0-0 libopenal1 libvorbisfile3 \
-    libgl1 libgl1-mesa-dri libglib2.0-0 \
-    tesseract-ocr \
-    xdotool wmctrl \
-    libc6-i386 \
-    libx11-6 libxcursor1 libxrandr2 libxi6 libxinerama1 \
-    libxfixes3 libxrender1 libxext6 \
-    libpulse0 libasound2 \
+RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-install-recommends \
+        xvfb x11vnc openbox xauth xdotool wmctrl \
+        libsdl2-2.0-0 libsdl2-image-2.0-0 libsdl2-ttf-2.0-0 libopenal1 libvorbisfile3 \
+        libgl1 libgl1-mesa-dri libglib2.0-0 libx11-6 libxcursor1 libxrandr2 libxi6 libxinerama1 \
+        libxfixes3 libxrender1 libxext6 libpulse0 libasound2 \
+        tesseract-ocr nethack-console libsdl2-mixer-2.0-0 libsdl2-net-2.0-0 libncursesw6 \
+        libc6:i386 libstdc++6:i386 libgl1:i386 libgl1-mesa-dri:i386 libopenal1:i386 \
+        libsdl2-2.0-0:i386 libsdl2-image-2.0-0:i386 libsdl2-mixer-2.0-0:i386 \
+        libsdl2-net-2.0-0:i386 libsdl2-ttf-2.0-0:i386 libncurses5:i386 libtinfo5:i386 libcurl3-gnutls:i386 \
     && rm -rf /var/lib/apt/lists/* \
-    && apt-get clean
-
-# Ensure X11 socket dir exists with proper permissions
-RUN mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
-
-# Launch Xvfb + Openbox on 3 displays
-RUN printf '#!/bin/bash\n\
-mkdir -p /tmp/.X11-unix\n\
-chmod 1777 /tmp/.X11-unix\n\
-Xvfb :99 -screen 0 1920x1080x24 &\n\
-Xvfb :100 -screen 0 1920x1080x24 &\n\
-Xvfb :101 -screen 0 1920x1080x24 &\n\
-sleep 3\n\
-DISPLAY=:99 openbox &\n\
-DISPLAY=:100 openbox &\n\
-DISPLAY=:101 openbox &\n\
-sleep 2\n\
-export DISPLAY=:99\n\
-exec "$@"\n' \
-    > /usr/local/bin/xvfb-entrypoint && chmod +x /usr/local/bin/xvfb-entrypoint
+    && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 
 WORKDIR /app
-
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
-    && python -m compileall -q /usr/local/lib/python3.10/site-packages >/dev/null 2>&1 || true   # ship bytecode: torch imports are slow without it
-
+    && (python -m compileall -q /usr/local/lib/python3.11/site-packages >/dev/null 2>&1 || true)
 COPY . .
+RUN chmod +x docker/entrypoint.sh roguebot.sh
 
-ENTRYPOINT ["/usr/local/bin/xvfb-entrypoint"]
-CMD ["python", "train.py"]
+ENTRYPOINT ["/app/docker/entrypoint.sh"]
+CMD ["python", "-m", "roguebot", "actor"]

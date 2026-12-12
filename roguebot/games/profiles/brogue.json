@@ -1,0 +1,128 @@
+{
+ "title": "Brogue Community Edition",
+ "kind": "graphical",
+ "steam": {
+  "names": [
+   "Brogue Community Edition",
+   "Brogue: Community Edition",
+   "BrogueCE"
+  ],
+  "appids": [
+   "2238470"
+  ]
+ },
+ "executables": {
+  "linux": [
+   "brogue",
+   "brogue-ce",
+   "./brogue"
+  ],
+  "windows": [
+   "brogue.exe"
+  ]
+ },
+ "args": [
+  "-n",
+  "--no-gpu",
+  "--no-effects"
+ ],
+ "env": {},
+ "size": [
+  100,
+  34
+ ],
+ "keys": {
+  "N": "k",
+  "S": "j",
+  "W": "h",
+  "E": "l",
+  "NW": "y",
+  "NE": "u",
+  "SW": "b",
+  "SE": "n",
+  "WAIT": "z",
+  "REST": "Z",
+  "DESCEND": ">",
+  "ASCEND": "<",
+  "PICKUP": "s",
+  "EXAMINE": "x",
+  "USE": "a",
+  "EQUIP": "e",
+  "THROW": "t",
+  "INVENTORY": "i",
+  "CANCEL": "Escape",
+  "CONFIRM": "Return"
+ },
+ "player_glyphs": [
+  "@"
+ ],
+ "glyphs": {
+  "wall": "#",
+  "floor": ".",
+  "door": "+'",
+  "stairs_down": ">",
+  "stairs_up": "<",
+  "items": "!?/=\"*$(%:]",
+  "monsters": "letters"
+ },
+ "message_rows": [
+  0,
+  1,
+  2
+ ],
+ "status_rows": [],
+ "sidebar_cols": [
+  0,
+  20
+ ],
+ "hud": {
+  "depth": "Depth:\\s*(\\d+)",
+  "hp": "Health\\s*\\(?(\\d+)\\)?"
+ },
+ "death": [
+  "You die",
+  "Killed by",
+  "You are killed",
+  "died on depth"
+ ],
+ "victory": [
+  "You escaped",
+  "escaped the dungeon",
+  "Amulet of Yendor.*escaped"
+ ],
+ "prompts": [
+  [
+   "Press space",
+   "space"
+  ],
+  [
+   "--MORE--",
+   "space"
+  ],
+  [
+   "--More--",
+   "Return"
+  ],
+  [
+   "\\(end\\)",
+   "Return"
+  ],
+  [
+   "Press any key",
+   "space"
+  ],
+  [
+   "\\[ynaq\\]|\\[ynq\\]|\\[yn\\]|\\(y/n\\)",
+   "n"
+  ]
+ ],
+ "startup": [
+  [
+   "New Game",
+   "n"
+  ]
+ ],
+ "notes": "SDL build. Start a new game with effects disabled.",
+ "name": "brogue",
+ "window_title": "Brogue"
+}

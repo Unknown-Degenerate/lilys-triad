@@ -1,0 +1,101 @@
+{
+ "title": "Rogue (BSD / rogue-clone)",
+ "kind": "terminal",
+ "executables": {
+  "linux": [
+   "rogue",
+   "/usr/games/rogue",
+   "rogue-clone"
+  ],
+  "windows": [
+   "rogue.exe",
+   "Rogue.exe"
+  ]
+ },
+ "args": [],
+ "env": {
+  "ROGUEOPTS": "name=bot,noskull,passgo,nojump"
+ },
+ "size": [
+  80,
+  24
+ ],
+ "keys": {
+  "N": "k",
+  "S": "j",
+  "W": "h",
+  "E": "l",
+  "NW": "y",
+  "NE": "u",
+  "SW": "b",
+  "SE": "n",
+  "WAIT": ".",
+  "REST": "s",
+  "DESCEND": ">",
+  "ASCEND": "<",
+  "PICKUP": ",",
+  "EXAMINE": "/",
+  "USE": "q",
+  "EQUIP": "w",
+  "THROW": "t",
+  "INVENTORY": "i",
+  "CANCEL": "Escape",
+  "CONFIRM": "Return"
+ },
+ "player_glyphs": [
+  "@"
+ ],
+ "glyphs": {
+  "wall": "|-",
+  "floor": ".#",
+  "door": "+",
+  "stairs_down": "%",
+  "stairs_up": "",
+  "items": "!?/=*:])$,",
+  "monsters": "letters"
+ },
+ "message_rows": [
+  0
+ ],
+ "status_rows": [
+  -1
+ ],
+ "hud": {
+  "depth": "Level:\\s*(\\d+)",
+  "gold": "Gold:\\s*(\\d+)",
+  "hp": "Hp:\\s*(\\d+)\\((\\d+)\\)",
+  "level": "Exp:\\s*(\\d+)"
+ },
+ "death": [
+  "REST\\s+IN\\s+PEACE",
+  "[Kk]illed by",
+  "You die",
+  "died of"
+ ],
+ "victory": [
+  "A total winner",
+  "light of day",
+  "Congratulations"
+ ],
+ "prompts": [
+  [
+   "--More--",
+   "Return"
+  ],
+  [
+   "\\(end\\)",
+   "Return"
+  ],
+  [
+   "Press any key",
+   "space"
+  ],
+  [
+   "\\[ynaq\\]|\\[ynq\\]|\\[yn\\]|\\(y/n\\)",
+   "n"
+  ]
+ ],
+ "startup": [],
+ "notes": "Stairs are '%' in classic Rogue.",
+ "name": "rogue"
+}

@@ -1,0 +1,8 @@
+# Minimal set to PLAY with the rule-based tiers (no training): no torch needed.
+mss
+opencv-python-headless
+numpy
+pytesseract
+pillow
+pyte
+pywinpty; sys_platform == "win32"
