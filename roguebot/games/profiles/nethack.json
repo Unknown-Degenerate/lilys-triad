@@ -1,0 +1,136 @@
+{
+ "title": "NetHack",
+ "kind": "terminal",
+ "executables": {
+  "linux": [
+   "nethack",
+   "/usr/games/nethack",
+   "/usr/games/bin/nethack"
+  ],
+  "windows": [
+   "NetHack.exe",
+   "nethack.exe"
+  ]
+ },
+ "args": [
+  "-u",
+  "bot"
+ ],
+ "env": {
+  "NETHACKOPTIONS": "!autopickup,number_pad:0,!legacy,!news,!splash_screen,pettype:none,time,showexp,disclose:-i -a -v -g -c -o,!checkpoint"
+ },
+ "size": [
+  80,
+  24
+ ],
+ "keys": {
+  "N": "k",
+  "S": "j",
+  "W": "h",
+  "E": "l",
+  "NW": "y",
+  "NE": "u",
+  "SW": "b",
+  "SE": "n",
+  "WAIT": "s",
+  "REST": "20s",
+  "DESCEND": ">",
+  "ASCEND": "<",
+  "PICKUP": ",",
+  "EXAMINE": ";",
+  "USE": "q",
+  "EQUIP": "w",
+  "THROW": "t",
+  "INVENTORY": "i",
+  "CANCEL": "Escape",
+  "CONFIRM": "Return"
+ },
+ "player_glyphs": [
+  "@"
+ ],
+ "glyphs": {
+  "wall": "|-",
+  "floor": ".#",
+  "door": "+",
+  "stairs_down": ">",
+  "stairs_up": "<",
+  "items": ")[!?/=\"*$(%`",
+  "monsters": "letters"
+ },
+ "message_rows": [
+  0
+ ],
+ "status_rows": [
+  -2,
+  -1
+ ],
+ "hud": {
+  "depth": "Dlvl:(\\d+)",
+  "gold": "\\$:(\\d+)",
+  "hp": "HP:(\\d+)\\((\\d+)\\)",
+  "level": "Xp:(\\d+)",
+  "turn": "T:(\\d+)"
+ },
+ "death": [
+  "You die\\.\\.\\.",
+  "Do you want your possessions identified",
+  "killed by",
+  "DYWYPI",
+  "Goodbye bot the"
+ ],
+ "victory": [
+  "You ascend",
+  "ascended to demigod",
+  "Congratulations"
+ ],
+ "prompts": [
+  [
+   "Do you want your possessions identified",
+   "n"
+  ],
+  [
+   "Shall I pick",
+   "y"
+  ],
+  [
+   "Is this ok\\?",
+   "y"
+  ],
+  [
+   "Really attack",
+   "y"
+  ],
+  [
+   "Are you sure you want to pray",
+   "y"
+  ],
+  [
+   "There is .* here; eat it\\?",
+   "n"
+  ],
+  [
+   "--More--",
+   "Return"
+  ],
+  [
+   "\\(end\\)",
+   "Return"
+  ],
+  [
+   "Press any key",
+   "space"
+  ],
+  [
+   "\\[ynaq\\]|\\[ynq\\]|\\[yn\\]|\\(y/n\\)",
+   "n"
+  ]
+ ],
+ "startup": [
+  [
+   "Who are you\\?",
+   "bot\r"
+  ]
+ ],
+ "notes": "Pet disabled; vi-keys (number_pad:0).",
+ "name": "nethack"
+}

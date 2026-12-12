@@ -1,22 +1,53 @@
+# Distributed training: 1 coordinator, N actors (each runs ACTOR_SLOTS games on its own virtual displays),
+# 1 learner. Everything shared (models, encounter statistics, coordinator state) lives in ./shared.
+#
+#   docker compose up -d --build --scale actor=3          # 3 actor containers x 3 games = 9 games in parallel
+#   docker compose logs -f learner
+#   curl -s localhost:8765/status -H "X-Token: $ROGUEBOT_TOKEN"
+#
+# Put secrets in a .env file next to this one (ROGUEBOT_AUTHKEY=..., ROGUEBOT_TOKEN=...).
+x-common: &common
+  build: .
+  image: roguebot:latest
+  environment: &env
+    COORDINATOR_URL: http://coordinator:8765
+    ROGUEBOT_AUTHKEY: ${ROGUEBOT_AUTHKEY:-change-me-authkey}
+    ROGUEBOT_TOKEN: ${ROGUEBOT_TOKEN:-change-me-token}
+    GAME_PATH: /app/game/MonsterLily/monsterlily
+    RETRAIN_WINDOW: ${RETRAIN_WINDOW:-600}
+    RETRAIN_DEATHS: ${RETRAIN_DEATHS:-590}
+  volumes:
+    - ./shared:/shared
+    - ./game:/app/game:ro
+  restart: unless-stopped
+
 services:
-  trainer:
-    build: 
-      context: .
-      dockerfile: Dockerfile
-    command: ${BOT_CMD:-python train.py --stage worker}   # set by rebuild_bots.sh
-    ports:
-      - "5900:5900"
+  coordinator:
+    <<: *common
+    command: ["python", "-m", "roguebot", "coordinator"]
     environment:
-      - DISPLAY=:99
-      - PYTHONUNBUFFERED=1
-      - GAME_PATH=/app/game/MonsterLily/monsterlily
-      - LOG_IMAGES=${LOG_IMAGES:-1}   # set LOG_IMAGES=0 to stop writing debug images into logs/
-      - GLYPHS_LEARNED=/app/data/glyphs_learned.json   # survives rebuilds; shared by all workers
-      - P_RANDOM_GOAL=${P_RANDOM_GOAL:-0.3}            # share of random goals while training the worker
-    volumes:
-      - ./logs:/app/logs
-      - ./models:/app/models
-      - ./tensorboard:/app/tensorboard
-      - ./game:/app/game
-      - ./data:/app/data               # learned glyphs (do not delete between runs)
+      <<: *env
+      ACTOR_SLOTS: "0"
+      TRAIN_GAMES: ${TRAIN_GAMES:-monsterlily}
+      TRAIN_STEPS: ${TRAIN_STEPS:-1000000}
+      TRAIN_ROUNDS: ${TRAIN_ROUNDS:-2}
+    ports:
+      - "8765:8765"
+
+  actor:
+    <<: *common
+    command: ["python", "-m", "roguebot", "actor"]
+    environment:
+      <<: *env
+      ACTOR_SLOTS: ${ACTOR_SLOTS:-3}
     shm_size: "2gb"
+    depends_on: [coordinator]
+
+  learner:
+    <<: *common
+    command: ["python", "-m", "roguebot", "learner"]
+    environment:
+      <<: *env
+      ACTOR_SLOTS: "0"
+      LEARNER_SLOTS: ${LEARNER_SLOTS:-9}
+    depends_on: [coordinator, actor]

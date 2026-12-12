@@ -235,11 +235,11 @@ def test_altar_zone_on_real_frames():
     def scan(name):
         return F.scan(reader.read_map(cv2.imread(os.path.join(SHOTS, name + ".png"))))
     s = scan("altar_")                                     # empty altar, player outside the ring
-    assert s["altars"] == [(13, 4)] and not s["zone_monsters"] and not s["player_in_zone"]
+    assert s["altars"] == [(13, 6)] and not s["zone_monsters"] and not s["player_in_zone"]
     s = scan("altar_ontop")                                # the player hides the altar tile
-    assert s["altars"] == [(13, 6)] and s["player_on_altar"]
+    assert s["altars"] == [(13, 8)] and s["player_on_altar"]
     s = scan("altar_death_before")                         # a bat stands ON the altar, the player on the ring
-    assert s["altars"] == [(14, 6)] and len(s["zone_monsters"]) == 1
+    assert s["altars"] == [(14, 8)] and len(s["zone_monsters"]) == 1
     assert s["player_in_zone"] and not s["player_on_altar"]
     s = scan("altar_death_after")                          # the bat is dead
-    assert s["altars"] == [(14, 6)] and not s["zone_monsters"]
+    assert s["altars"] == [(14, 8)] and not s["zone_monsters"]

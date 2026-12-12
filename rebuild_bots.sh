@@ -82,7 +82,7 @@ case "$MODE" in
 esac
 
 echo "=== Stopping running bots ==="
-docker compose down --remove-orphans
+docker compose -f docker-compose.legacy.yml down --remove-orphans
 if [[ "${PRUNE:-0}" == "1" ]]; then
   docker container prune -f
   docker image prune -f
@@ -90,23 +90,23 @@ if [[ "${PRUNE:-0}" == "1" ]]; then
 fi
 
 echo "=== Rebuilding bot image ==="
-DOCKER_BUILDKIT=1 docker compose build --pull=false trainer
+DOCKER_BUILDKIT=1 docker compose -f docker-compose.legacy.yml build --pull=false trainer
 
 case "$MODE" in
   build) echo "Image rebuilt." ;;
-  shell) exec docker compose run --rm --service-ports trainer bash ;;
-  test)  exec docker compose run --rm trainer python -m pytest -q tests ;;
-  probe) exec docker compose run --rm trainer python -m roguebot.core.torch_env ;;
-  export) exec docker compose run --rm trainer python tools/export_knowledge.py data/knowledge_export --images --zip ;;
+  shell) exec docker compose -f docker-compose.legacy.yml run --rm --service-ports trainer bash ;;
+  test)  exec docker compose -f docker-compose.legacy.yml run --rm trainer python -m pytest -q tests ;;
+  probe) exec docker compose -f docker-compose.legacy.yml run --rm trainer python -m roguebot.core.torch_env ;;
+  export) exec docker compose -f docker-compose.legacy.yml run --rm trainer python tools/export_knowledge.py data/knowledge_export --images --zip ;;
   watch)
     echo "=== Watching $MODEL (VNC viewer -> localhost:5900) ==="
-    exec docker compose run --rm --service-ports -e LOG_IMAGES=0 trainer bash -c \
+    exec docker compose -f docker-compose.legacy.yml run --rm --service-ports -e LOG_IMAGES=0 trainer bash -c \
       "x11vnc -display :99 -forever -nopw -bg >/dev/null 2>&1; python watch.py $MODEL $FLAGS" ;;
   *)
     echo "=== Starting: $BOT_CMD ==="
-    BOT_CMD="$BOT_CMD" docker compose up -d --force-recreate
+    BOT_CMD="$BOT_CMD" docker compose -f docker-compose.legacy.yml up -d --force-recreate
     echo "=== Container status ==="
-    docker compose ps
+    docker compose -f docker-compose.legacy.yml ps
     echo "=== Follow logs ==="
-    echo "docker compose logs -f trainer --tail=100" ;;
+    echo "docker compose -f docker-compose.legacy.yml logs -f trainer --tail=100" ;;
 esac

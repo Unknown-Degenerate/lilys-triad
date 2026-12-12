@@ -28,7 +28,7 @@ def test_bundle_contents_and_counts(bundle):
         assert os.path.exists(os.path.join(out, f))
     assert os.path.isdir(os.path.join(out, "evidence")) and len(os.listdir(os.path.join(out, "evidence"))) >= 30
     k = json.load(open(os.path.join(out, "knowledge.json"), encoding="utf-8"))
-    assert m["counts"]["monsters_with_stats"] == 16 and len(k["monsters"]) >= 56
+    assert m["counts"]["monsters_with_stats"] == 39 and len(k["monsters"]) >= 56
     assert m["counts"]["glyphs"] >= 90 and m["counts"]["legacy_conflicts"] >= 1
     amos = next(x for x in k["monsters"] if x["name"] == "Amos King")
     assert amos["stats"]["hp"] == 100 and "Picture Book" in amos["stats"]["drops"] and amos["description"]   # card + binary joined

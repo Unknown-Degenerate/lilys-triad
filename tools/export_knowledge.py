@@ -163,7 +163,7 @@ def briefing(k, glyphs, content_hash):
          f"- The picture is a {r['display']['grid_cells'][0]}x{r['display']['grid_cells'][1]} grid of {r['display']['cell_logical_px'][0]}x{r['display']['cell_logical_px'][1]} "
          f"pixel glyphs; at 1920x1080 a cell is {r['display']['cell_px_at_1920x1080'][0]}x{r['display']['cell_px_at_1920x1080'][1]} px.",
          f"- Screenshots can be letterboxed or have a taskbar: {r['display']['capture_rule']}",
-         "- The map window the bot reads is 27x12 cells around the player (the player is the fixed cell at window index (13, 6)).",
+         "- The map window the bot reads is 27x16 cells around the player (the player is the fixed cell at window index (13, 8)).",
          "- Left column: legend of visible things, `<glyph> <name>`; monsters have a green box around the glyph.",
          "- Right column: " + "; ".join(r["hud_right"]["fields"]) + ".",
          "- Top bar: HP bar, then `\u25cf N` = purity count, then status icons.", "",
