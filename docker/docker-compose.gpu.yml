@@ -1,13 +1,13 @@
-# Usage (copy Dockerfile.gpu + requirements-gpu.txt next to docker-compose.yml first):
-#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+# Legacy Monster Lily GPU overlay, run from the repository root.
+#   docker compose -f docker-compose.legacy.yml -f docker/docker-compose.gpu.yml up --build
 # Check the GPU is visible:
-#   docker compose exec trainer python -c "import torch; print(torch.cuda.is_available())"
+#   docker compose -f docker-compose.legacy.yml exec trainer python -c "import torch; print(torch.cuda.is_available())"
 # The log then shows  [OCR] backend: easyocr (GPU <name>)  once per worker.
 services:
   trainer:
     build:
       context: .
-      dockerfile: Dockerfile.gpu
+      dockerfile: docker/Dockerfile.gpu
     environment:
       - OCR_BACKEND=auto        # auto = EasyOCR on GPU if CUDA is visible, else Tesseract
       - NVIDIA_VISIBLE_DEVICES=all

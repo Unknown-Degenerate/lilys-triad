@@ -14,6 +14,7 @@ from scratch while the unmodded game keeps what it knows.
 Death / victory / prompts are found with OCR on the whole window every few steps (profile regexes).
 """
 import json
+import tempfile
 import os
 import time
 
@@ -126,6 +127,8 @@ KIND_CHAR = {"player": "@", "monster": "M", "item": "*", "stairs": ">", "wall": 
 class GraphicalGame(GameAdapter):
     def __init__(self, profile, game_dir=None, data_dir=None, log=print):
         super().__init__(profile, game_dir, log)
+        self.cmd = None
+        self.output = None
         self.proc = None
         self.keys = make_keys("graphical", title=profile.get("window_title", ""))
         self.grabber = ScreenGrabber(self.keys)
@@ -139,8 +142,13 @@ class GraphicalGame(GameAdapter):
     # ------------------------------------------------------------------ lifecycle
     def start(self):
         self.stop()
-        cmd, cwd = resolve_executable(self.profile, self.game_dir)
-        self.proc = process.launch(cmd, cwd=cwd, env=dict(os.environ, **self.profile.get("env", {})))
+        cmd, cwd = (self.cmd, self.game_dir) if self.cmd else resolve_executable(self.profile, self.game_dir)
+        self.prev_ids = self.prev_player = self.last_action = None
+        self.text, self.text_at, self.steps = "", 0, 0
+        self.output = tempfile.TemporaryFile()
+        self.log(f"[Graphical] launching {cmd!r} in {cwd}")
+        self.proc = process.launch(cmd, cwd=cwd, env=dict(os.environ, **self.profile.get("env", {})),
+                                   output=self.output)
         self.keys.bind(self.proc.pid, self.profile.get("window_title") or None)
         self.started_at = time.time()
         time.sleep(float(os.environ.get("GFX_BOOT_WAIT", "8")))
@@ -149,6 +157,9 @@ class GraphicalGame(GameAdapter):
     def stop(self):
         process.stop(self.proc)
         self.proc = None
+        if self.output is not None:
+            self.output.close()
+            self.output = None
         self.ont.save()
 
     def alive(self):
@@ -215,7 +226,7 @@ class GraphicalGame(GameAdapter):
         pos = [(x, y) for y, r in enumerate(ids) for x, g in enumerate(r) if g == pid] if pid else []
         player = pos[0] if len(pos) == 1 else None
         a, prev = self.last_action, self.prev_ids
-        if prev is not None and len(prev) == len(ids):
+        if prev and ids and len(prev) == len(ids) and len(prev[0]) == len(ids[0]):
             moved = {}
             for y, r in enumerate(ids):
                 for x, g in enumerate(r):
@@ -239,7 +250,7 @@ class GraphicalGame(GameAdapter):
             if a == "DESCEND" and self.prev_player:
                 px, py = self.prev_player
                 self.ont.bump(prev[py][px], "descended")
-        if player and self.prev_player and player != self.prev_player:
+        if player and self.prev_player and player != self.prev_player and self.prev_player[1] < len(ids) and self.prev_player[0] < len(ids[0]):
             px, py = self.prev_player
             self.ont.bump(ids[py][px], "stood")                 # the tile it left is uncovered now
         self.prev_ids, self.prev_player = ids, player
@@ -256,12 +267,17 @@ class GraphicalGame(GameAdapter):
             return _tesseract(t)
 
     def observe(self):
+        if not self.alive():
+            self.output.seek(max(0, os.fstat(self.output.fileno()).st_size - 1500))
+            detail = self.output.read().decode(errors="replace").strip()
+            raise RuntimeError(f"game exited ({self.proc.returncode}): {detail}")
         frame = self.grabber.grab()
         self.steps += 1
         ids, shapes = self._ids(frame)
         f = Frame(image=frame)
         if ids is None:
-            f.status = UNKNOWN
+            f.text = self._ocr(frame)
+            f.status = self.classify_text(f.text) or (PROMPT if self.prompt_key(f.text, starting=True) else UNKNOWN)
             return f
         player = self._learn(ids, shapes)
         f.grid = ["".join(KIND_CHAR.get(self.ont.kind(g), "?") for g in r) for r in ids]
@@ -284,8 +300,6 @@ class GraphicalGame(GameAdapter):
         outcome = self.classify_text(self.text)
         if outcome:
             f.status = outcome
-        elif not self.alive():
-            f.status = DEAD if self.uptime() > 10 else UNKNOWN
         elif self.prompt_key(self.text, starting=player is None):
             f.status = PROMPT
         else:

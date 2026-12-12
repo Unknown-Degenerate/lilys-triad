@@ -1,6 +1,6 @@
 {
  "title": "ADOM (Ancient Domains Of Mystery)",
- "kind": "terminal",
+ "kind": "graphical",
  "steam": {
   "names": [
    "ADOM (Ancient Domains Of Mystery)",
@@ -122,6 +122,7 @@
    "n"
   ]
  ],
- "notes": "Movement on number keys (ADOM default keymap). Character creation uses quick start.",
- "name": "adom"
+ "notes": "Steam SDL build. Character creation and tile recognition need live verification.",
+ "name": "adom",
+ "window_title": "ADOM"
 }

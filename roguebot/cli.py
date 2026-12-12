@@ -1,4 +1,4 @@
-"""roguebot command line. Same commands on Linux (bash) and Windows (CMD / PowerShell):
+"""Lily’s Triad (roguebot) command line. Same commands on Linux (bash) and Windows (CMD / PowerShell):
 
     python -m roguebot play  --game nethack                         endless play cycle (die -> restart, win -> 15 s, restart)
     python -m roguebot play  --game-dir "D:\\Games\\MonsterLily"     a game in a given folder (testing environment)
@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import sys
+import shlex
 import time
 
 
@@ -53,6 +54,43 @@ def _have_training_stack():
 
 
 # ------------------------------------------------------------------------------------------ play
+def cmd_verify(args):
+    """Launch one game, require a playable screen and check one wait action."""
+    from roguebot.games.env import make_game_env
+    from roguebot.platform import user_data_dir
+    prof = _profile(args)
+    if prof["kind"] == "monsterlily":
+        sys.exit("verify supports generic graphical and terminal profiles only")
+    folder = os.path.join(user_data_dir(), "verify", os.path.basename(prof["name"]))
+    os.makedirs(folder, exist_ok=True)
+    cmd = shlex.split(args.cmd, posix=os.name != "nt") if args.cmd else None
+    env = make_game_env(prof, _game_dir(args, prof), data_dir=folder, cmd=cmd)
+    def capture(label):
+        f = env.frame
+        if f is not None and f.image is not None:
+            import cv2
+            if not cv2.imwrite(os.path.join(folder, label + ".png"), f.image):
+                raise RuntimeError("Cannot save verification screenshot")
+    try:
+        env.reset()
+        capture("start")
+        if not prof["keys"].get("WAIT"):
+            sys.exit("No WAIT binding")
+        before = env.frame.signature
+        if not env.game.act("WAIT"):
+            sys.exit("WAIT input failed")
+        env.frame = env.game.observe()
+        if env.frame.status != "PLAYING" or env.frame.player is None or not env.game.alive():
+            sys.exit(f"WAIT failed: {env.frame.status}")
+        _log(f"[Verify] {prof['name']} PLAYING player={env.frame.player} "
+             f"changed={env.frame.signature != before} output={folder}")
+    finally:
+        try:
+            capture("last")
+        finally:
+            env.close()
+
+
 def cmd_play(args):
     from roguebot.core.encounters import EncounterTracker
     from roguebot.core.supervisor import Supervisor
@@ -94,7 +132,7 @@ def cmd_play(args):
         append_requests(data_dir, game, [req])
         _log(f"[Play] retrain requested ({req['mode']}, {req['monster']}); run `python -m roguebot train --game {game} --forever`")
 
-    cmd = args.cmd.split() if args.cmd else None
+    cmd = shlex.split(args.cmd, posix=os.name != "nt") if args.cmd else None
     sup = Supervisor(lambda: make_game_env(prof, game_dir, data_dir=data_dir, log=_log, cmd=cmd), agent, sounds=sounds,
                      encounters=enc, victory_pause=args.victory_pause, log=_log,
                      stats_path=os.path.join(data_dir, "play_stats.json"), on_retrain=on_retrain)
@@ -123,7 +161,7 @@ def cmd_train(args):
         os.environ["ROGUEBOT_MODELS"] = os.path.abspath(args.models)
     variant = resolve_variant(game, game_dir, user_data_dir())
     data_dir = os.path.join(user_data_dir(), game, variant)
-    spec = dict(game=args.game or game, game_dir=game_dir, variant=variant, cmd=args.cmd.split() if args.cmd else None)
+    spec = dict(game=args.game or game, game_dir=game_dir, variant=variant, cmd=shlex.split(args.cmd, posix=os.name != "nt") if args.cmd else None)
     tiers = [t for t, _ in CURRICULUM] if args.tier == "all" else [args.tier]
     share = dict(CURRICULUM)
     for r in range(args.rounds):
@@ -188,6 +226,9 @@ def main(argv=None):
         p.add_argument("--cmd", help="exact command line to start the game (overrides the profile)")
         p.add_argument("--models", help="model folder (default ./models or $ROGUEBOT_MODELS)")
 
+    p = sub.add_parser("verify", help="test startup and WAIT without training")
+    game_args(p)
+    p.set_defaults(func=cmd_verify)
     p = sub.add_parser("play", help="endless play cycle")
     game_args(p)
     p.add_argument("--sounds", help="folder with reaction sounds (victory*.wav ...); none = no sounds")
@@ -231,7 +272,11 @@ def main(argv=None):
     sub.add_parser("doctor").set_defaults(func=cmd_doctor)
 
     args = ap.parse_args(argv)
-    args.func(args)
+    from roguebot.games.base import GameStartupError
+    try:
+        args.func(args)
+    except GameStartupError as exc:
+        sys.exit(str(exc))
 
 
 if __name__ == "__main__":

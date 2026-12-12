@@ -6,7 +6,7 @@ names ("Return", "Escape", "space", "Up", "KP_5", "greater", "Tab"). A modifier 
     XdotoolKeys   Linux / X11 window of a graphical game (the existing Monster Lily controller, made generic)
     WindowsKeys   Windows window of a graphical game: SendInput with hardware scan codes (SDL, Unity, DirectInput
                   games read scan codes; virtual-key-only injection is ignored by many of them)
-    PtyKeys       terminal roguelikes (rogue, nethack, brogue --term, adom): bytes written to the game's pseudo-terminal
+    PtyKeys       terminal roguelikes (rogue, nethack): bytes written to the game's pseudo-terminal
     make_keys()   picks the right one
 """
 import os
