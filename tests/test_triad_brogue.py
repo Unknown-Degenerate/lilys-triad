@@ -42,6 +42,7 @@ def test_window_uses_sdl_child(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
     from roguebot.games.brogue import wait_client
+    monkeypatch.setattr("roguebot.games.brogue.client_rect", lambda xid: (260,221,1400,646))
     ctl = Mock()
     ctl._run.side_effect = [
         SimpleNamespace(stdout="0x11 0 90 0 0 1400 646 host Brogue\n0x22 0 91 0 0 1400 646 host Brogue CE"),
