@@ -24,7 +24,9 @@ docker compose build actor
 
 The launcher mounts the installation read-only and runs a temporary writable copy. Brogue CE starts in graphical mode with a new game. The Docker image includes 32-bit libraries for Steam ADOM. Steam integration, character creation and graphical player detection may still fail.
 
-Verification looks for a player, sends one wait command and checks the next screen. Inspect the current run’s screenshots in `shared/data/verify/<game>/`. A menu can fool the image classifier. An unchanged screen leaves turn advancement unconfirmed. Stop if you cannot verify gameplay.
+If ADOM cannot resolve `libsteam_api.so`, verify the installation in Steam. The launcher searches the game directory for a 32-bit x86 copy. Set `ADOM_STEAM_API` to the absolute path of the library supplied with ADOM if it lives elsewhere.
+
+Verification looks for a player, sends one wait command and checks the next screen. Brogue also requires a one-cell displacement matching a movement key in a disposable run. Its reader matches the sidebar icon against the dungeon area of the SDL window. Inspect the current run’s screenshots in `shared/data/verify/<game>/`. A menu can fool the image classifier. An unchanged screen leaves turn advancement unconfirmed. Stop if you cannot verify gameplay.
 
 ## 2. Try one short training run
 

@@ -91,17 +91,23 @@ def train_tier(spec, steps, n_envs=1, vec_env=None, mode="new", log=print):
     ck = CheckpointCallback(save_freq=max(1, 20000 // max(1, env.num_envs)), save_path=os.path.dirname(out),
                             name_prefix=f"{tier}_ckpt")
     log(f"[Trainer] {game}/{variant} {tier}: {steps} steps on {env.num_envs} games, mode={mode}, start={how or 'fresh'}")
+    initial_steps = model.num_timesteps
     try:
-        model.learn(total_timesteps=int(steps), callback=[ck], reset_num_timesteps=(mode == "scratch" or not start))
-    except KeyboardInterrupt:
-        log("[Trainer] interrupted; saving")
-    finally:
+        try:
+            model.learn(total_timesteps=int(steps), callback=[ck], reset_num_timesteps=(mode == "scratch" or not start))
+        except KeyboardInterrupt:
+            if model.num_timesteps <= initial_steps:
+                raise
+            log("[Trainer] interrupted after gameplay; saving")
+        if model.num_timesteps <= initial_steps:
+            raise RuntimeError("No training steps collected. Keeping existing checkpoints.")
         tmp = out + ".saving.zip"
         model.save(tmp)
         os.replace(tmp, out)
         env.save(os.path.splitext(out)[0] + "_vecnormalize.pkl")
         write_meta(out, algo="RecurrentPPO" if RECURRENT[tier] else "PPO", tier=tier, game=game, variant=variant,
-                   mode=mode, focus=spec.get("focus"), steps=int(steps))
+                   mode=mode, focus=spec.get("focus"), steps=int(model.num_timesteps - initial_steps))
+    finally:
         env.close()
     return out
 

@@ -40,7 +40,7 @@ exec "$@"\n' \
 
 WORKDIR /app
 
-COPY requirements-gpu.txt requirements.txt
+COPY docker/requirements-gpu.txt requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Fetch the EasyOCR models at build time so workers do not download them at start-up.

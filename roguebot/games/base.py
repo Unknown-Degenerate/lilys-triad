@@ -8,6 +8,10 @@ from dataclasses import dataclass, field
 PLAYING, DEAD, VICTORY, MENU, PROMPT, LOADING, UNKNOWN = "PLAYING", "DEAD", "VICTORY", "MENU", "PROMPT", "LOADING", "UNKNOWN"
 
 
+class GameStartupError(RuntimeError):
+    """No valid initial gameplay observation was obtained."""
+
+
 @dataclass
 class Frame:
     """One look at the game, the same for every adapter."""

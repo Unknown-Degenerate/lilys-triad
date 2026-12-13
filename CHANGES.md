@@ -87,7 +87,7 @@ Knowledge export: game_rules.json (source of truth for rules/mechanics), tools/e
 - New packages: roguebot/platform (Windows + Linux input, capture, processes, Steam finder + cache, sounds),
   roguebot/games (profiles, terminal + graphical adapters, generic gym env), roguebot/core (facts, three tiers,
   loop guard, encounters, supervisor, extractor), roguebot/training, roguebot/distributed; CLI `python -m roguebot`,
-  roguebot.sh / roguebot.cmd. See README_V3.md.
+  roguebot.sh / roguebot.cmd. See README.md.
 - Monster Lily: movement h j k l / y u b n (was arrows), REST = numpad 5, EXAMINE (x), actions 18 and 19 added
   (old checkpoints do not load). Settings enforced by OCR at any resolution: Boomer, Numpad 5 Rest, Auto Pickup Off,
   Mature Content Original, Icon Graphics Off; SFX / Music never touched (settings_ocr.py replaces the width-based

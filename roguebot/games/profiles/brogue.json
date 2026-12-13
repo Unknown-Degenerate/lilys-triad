@@ -1,6 +1,6 @@
 {
- "title": "Brogue: Community Edition (terminal build)",
- "kind": "terminal",
+ "title": "Brogue Community Edition",
+ "kind": "graphical",
  "steam": {
   "names": [
    "Brogue Community Edition",
@@ -22,7 +22,9 @@
   ]
  },
  "args": [
-  "--term"
+  "-n",
+  "--no-gpu",
+  "--no-effects"
  ],
  "env": {},
  "size": [
@@ -120,6 +122,7 @@
    "n"
   ]
  ],
- "notes": "Uses the curses terminal build (--term). Auto-explore 'x' exists but is not used so that the agent learns movement.",
- "name": "brogue"
+ "notes": "SDL build. Start a new game with effects disabled.",
+ "name": "brogue",
+ "window_title": "Brogue"
 }

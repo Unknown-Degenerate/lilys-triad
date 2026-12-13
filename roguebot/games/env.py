@@ -16,7 +16,7 @@ import numpy as np
 from roguebot.compat import gym, spaces
 from roguebot.core.facts import facts_from_frame
 
-from .base import DEAD, MENU, PLAYING, PROMPT, UNKNOWN, VICTORY
+from .base import GameStartupError, DEAD, MENU, PLAYING, PROMPT, UNKNOWN, VICTORY
 from .profiles import ACTIONS
 
 VIEW_H, VIEW_W = 21, 41
@@ -137,6 +137,12 @@ class RogueEnv(gym.Env):
             fr = self.frame
             if fr.status in (PLAYING, DEAD, VICTORY):
                 return fr.status
+            if starting and getattr(self.game, "brogue", False) and fr.status != PROMPT:
+                if self.game.steps >= 3:
+                    return fr.status
+                time.sleep(.5)
+                self.frame = self.game.observe()
+                continue
             key = self.game.prompt_key(fr.text, starting=starting or fr.player is None)
             if key is None:
                 key = "Return" if fr.status == MENU and starting else "Escape" if fr.status == MENU else "space"
@@ -148,12 +154,21 @@ class RogueEnv(gym.Env):
     # ------------------------------------------------------------------ gym API
     def reset(self, seed=None, options=None):
         self._reset_trackers()
-        self.game.start()
-        t0 = time.time()
-        self.frame = self.game.observe()
-        status = self._settle_nonplay(starting=True, budget=self.max_nonplay * 2)
-        if status != PLAYING:
-            self.log(f"[RogueEnv] {self.profile['name']}: not playable after start ({status}, {time.time() - t0:.0f}s)")
+        try:
+            self.game.start()
+            self.frame = self.game.observe()
+            status = self._settle_nonplay(starting=True, budget=self.max_nonplay * 2)
+            if hasattr(self.game, "check_process"):
+                self.game.check_process()
+            if status != PLAYING or self.frame.player is None or not self.game.alive():
+                raise RuntimeError(f"startup ended in {status}, player={self.frame.player}: "
+                                   f"{self.frame.text.strip()[-600:]}")
+        except Exception as exc:
+            self.game.stop()
+            hint = ""
+            if isinstance(exc, FileNotFoundError) and exc.filename and os.path.isfile(exc.filename):
+                hint = " File exists. Check the ELF loader or script interpreter (ADOM needs /lib/ld-linux.so.2)."
+            raise GameStartupError(f"{self.profile['name']} startup failed: {exc}.{hint}") from exc
         self._note_progress()
         return self._obs(), {"status": self.frame.status}
 
@@ -264,6 +279,8 @@ def make_game_env(profile, game_dir=None, data_dir=None, log=print, cmd=None):
         return MonsterLilyLow(MonsterLilyGymWrapper(MonsterLilyEnv(disc, game_path=path)))
     if kind == "graphical":
         from .graphical import GraphicalGame
-        return RogueEnv(GraphicalGame(profile, game_dir, data_dir=data_dir, log=log), log=log)
+        adapter = GraphicalGame(profile, game_dir, data_dir=data_dir, log=log)
+        adapter.cmd = cmd
+        return RogueEnv(adapter, log=log)
     from .terminal_game import TerminalGame
     return RogueEnv(TerminalGame(profile, game_dir, cmd=cmd, cwd=game_dir if cmd else None, log=log), log=log)
