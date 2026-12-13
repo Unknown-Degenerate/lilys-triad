@@ -148,7 +148,7 @@ class GraphicalGame(GameAdapter):
         self.prev_ids = self.prev_player = self.last_action = None
         self.text, self.text_at, self.steps = "", 0, 0
         self.output = tempfile.TemporaryFile()
-        self.log(f"[Graphical] launching {cmd!r} in {cwd}")
+        self.log(f"[Graphical runtime-check-2] launching {cmd!r} in {cwd}")
         env = dict(os.environ, **self.profile.get("env", {}))
         if self.profile["name"] == "adom" and cwd:
             from .adom_runtime import game_env
@@ -157,7 +157,11 @@ class GraphicalGame(GameAdapter):
                                    output=self.output)
         self.keys.bind(self.proc.pid, self.profile.get("window_title") or None)
         self.started_at = time.time()
-        time.sleep(float(os.environ.get("GFX_BOOT_WAIT", "8")))
+        until = time.monotonic() + float(os.environ.get("GFX_BOOT_WAIT", "8"))
+        while time.monotonic() < until:
+            self.check_process()
+            time.sleep(.1)
+        self.check_process()
         if self.brogue:
             from .brogue import wait_client
             self.client = None
@@ -281,12 +285,16 @@ class GraphicalGame(GameAdapter):
         except ImportError:
             return _tesseract(t)
 
-    def observe(self):
+    def check_process(self):
         if not self.alive():
             self.output.seek(max(0, os.fstat(self.output.fileno()).st_size - 1500))
             detail = self.output.read().decode(errors="replace").strip()
-            raise RuntimeError(f"game exited ({self.proc.returncode}): {detail}")
+            raise RuntimeError(f"game exited ({self.proc.returncode}): {detail or 'no stdout/stderr'}")
+
+    def observe(self):
+        self.check_process()
         frame = self.grabber.grab()
+        self.check_process()
         self.steps += 1
         if self.brogue:
             from .brogue import read_board

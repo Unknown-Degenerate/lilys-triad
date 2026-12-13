@@ -17,9 +17,14 @@ if [[ "$game" == adom && -n "${ADOM_STEAM_API:-}" ]]; then
   [[ -f "$ADOM_STEAM_API" ]] || { echo "Missing $ADOM_STEAM_API"; exit 1; }
   extra=(-v "$(realpath "$ADOM_STEAM_API"):/mnt/steam32/libsteam_api.so:ro")
 fi
+echo "[Triad] host runtime-check-2"
 docker compose run "${extra[@]}" --rm --no-deps -e ACTOR_SLOTS=1 -e SDL_AUDIODRIVER=dummy \
   -e STEPS="${STEPS:-5000}" -e TIER="${TIER:-executor}" \
   -v "$source_dir:/mnt/triad-install:ro" actor bash -ec '
+    grep -q runtime-check-2 /app/roguebot/games/graphical.py || {
+      echo "Stale actor image. Run docker compose build actor from this checkout." >&2
+      exit 1
+    }
     game=$1
     mode=$2
     dir=$(mktemp -d)

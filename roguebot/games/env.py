@@ -158,6 +158,8 @@ class RogueEnv(gym.Env):
             self.game.start()
             self.frame = self.game.observe()
             status = self._settle_nonplay(starting=True, budget=self.max_nonplay * 2)
+            if hasattr(self.game, "check_process"):
+                self.game.check_process()
             if status != PLAYING or self.frame.player is None or not self.game.alive():
                 raise RuntimeError(f"startup ended in {status}, player={self.frame.player}: "
                                    f"{self.frame.text.strip()[-600:]}")

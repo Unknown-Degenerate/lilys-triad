@@ -83,3 +83,20 @@ def test_failed_training_preserves_checkpoint(tmp_path, monkeypatch):
     model.save.assert_not_called()
     env.close.assert_called_once()
     assert out.read_bytes() == b"previous model"
+
+
+def test_exit_after_observation_still_reports_cause(monkeypatch):
+    from roguebot.games.graphical import GraphicalGame
+    from unittest.mock import Mock
+    import tempfile
+    game = GraphicalGame(load_profile("adom"))
+    def start():
+        game.proc = Mock(returncode=42)
+        game.proc.poll.return_value = 42
+        game.output = tempfile.TemporaryFile()
+        game.output.write(b"sample startup failure")
+        game.output.flush()
+    monkeypatch.setattr(game, "start", start)
+    monkeypatch.setattr(game, "observe", lambda: Frame(status=PLAYING, player=(84, 15)))
+    with pytest.raises(GameStartupError, match=r"exited \(42\).*sample startup failure"):
+        RogueEnv(game).reset()
