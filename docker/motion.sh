@@ -15,7 +15,7 @@ case "$game" in
   adom) src=${src:-"$steam/ADOM"} ;;
   rogue) src=${src:-"$PWD/game/rogue"} ;;
   nethack) ;;
-  *) echo "Usage: $0 GAME [STEPS, default 0] [INSTALL_DIRECTORY]" >&2; exit 2 ;;
+  *) echo "Usage: $0 GAME [STEPS or HOURS with h suffix, default 0] [INSTALL_DIRECTORY]" >&2; exit 2 ;;
 esac
 mounts=()
 if [[ -n "$src" ]]; then
@@ -35,7 +35,11 @@ docker run --rm --init --cpus=2 --memory=6g --pids-limit=256 \
   -e VARIANT="${VARIANT:-base}" -v "$PWD/shared:/shared" "${mounts[@]}" \
   --user "$(id -u):$(id -g)" "$image" bash -ec '
     mkdir -p "$HOME"
-    opts=(--game "$1" --steps "$2" --variant "$VARIANT")
+    opts=(--game "$1" --variant "$VARIANT")
+    case "$2" in
+      *h) opts+=(--hours "${2%h}") ;;
+      *) opts+=(--steps "$2") ;;
+    esac
     if [[ -d /mnt/install ]]; then
       dir=$(mktemp -d)
       cp -a /mnt/install/. "$dir/"

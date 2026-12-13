@@ -47,3 +47,18 @@ Each completed rollout stores policy, normalization and movement statistics toge
 | Rogue Elements | Experimental PMDO or Linux x86_64 executable profile. Key bindings vary by game. |
 
 Native Linux equivalent with dependencies installed is `./roguebot.sh motion --game nethack --steps 512`. Native launches use the installed game and its save environment. Use disposable saves. Native models go under `models/motion9`. The launcher accepts custom JSON profiles via the native CLI. Automated checks run with `python -m pytest -q`. Docker builds and the remaining graphical games need local verification.
+
+## Choose a game and duration
+
+Run `./rebuild_bots.sh` and choose **11**, or run `./rebuild_bots.sh train`. Choose one of the eight game profiles, a duration type, and optionally a game directory. The first ten commands retain their original behavior.
+
+```bash
+./rebuild_bots.sh train brogue 8192
+./rebuild_bots.sh train nethack 2^13
+./rebuild_bots.sh train brogue 0.5h
+./rebuild_bots.sh train rogue 2h "/path/to/rogue"
+```
+
+The new option builds a separate image and runs one nine-action movement worker in the foreground. It resumes the latest testing-format checkpoint for the game and variant in `shared/models/motion9`. Supply `RESUME_FROM="$HOME/Downloads/triad-check/ppo"` for the first import of a trusted Brogue diagnostic. Both branches share this storage when run from the same checkout. Set `VARIANT` to isolate experiments.
+
+Steps are additional powers of two starting at 256. Decimal hours use elapsed training time, excluding the build, initial movement check and model loading. When the timer expires, the worker finishes and saves the active 256-step rollout. Very short runs still complete one rollout. Longer runs retain a checkpoint per rollout. The menu lists profiles even when game files, Steam or Wine prerequisites are missing. Cogmind selects the Wine build. Steam ADOM still requires a suitable runtime.

@@ -247,7 +247,9 @@ def main(argv=None):
     from roguebot.training.motion import main as motion_main
     p = sub.add_parser("motion", help="verify directional movement then optionally train 9 actions")
     game_args(p)
-    p.add_argument("--steps", type=int, default=0)
+    duration = p.add_mutually_exclusive_group()
+    duration.add_argument("--steps", type=int, default=0)
+    duration.add_argument("--hours", type=float, help="Train for this many hours, finishing the last rollout")
     p.add_argument("--variant", default="base", help="Separate save slot for mods or game builds")
     p.add_argument("--resume-from", help="trusted Brogue motion9 diagnostic directory")
     p.set_defaults(func=motion_main)

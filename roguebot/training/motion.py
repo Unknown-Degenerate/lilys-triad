@@ -1,4 +1,6 @@
 """Single-game movement validation and nine-action RecurrentPPO training."""
+import math
+import time
 import json
 import os
 import shlex
@@ -106,7 +108,23 @@ class Motion(gym.Wrapper):
         raise RuntimeError(f"{self.game}: no confirmed movement in bounded probe")
 
 
-def train(motion, folder, steps, legacy=None):
+def rollouts(steps, hours, clock=time.monotonic):
+    """Charge training and saving time only. Never interrupt an update."""
+    if hours is None:
+        yield from range(steps // 256)
+        return
+    start = clock()
+    completed = 0
+    while True:
+        yield completed
+        completed += 1
+        elapsed = clock() - start
+        print(f"[Budget] {elapsed:.1f}s / {hours*3600:.1f}s, {completed*256} additional steps", flush=True)
+        if elapsed >= hours * 3600:
+            return
+
+
+def train(motion, folder, steps, legacy=None, hours=None):
     import torch
     from sb3_contrib import RecurrentPPO
     from stable_baselines3.common.vec_env import DummyVecEnv, VecCheckNan, VecNormalize
@@ -138,7 +156,7 @@ def train(motion, folder, steps, legacy=None):
     if model.n_steps != 256:
         raise ValueError("Expected a 256-step rollout")
     print(f"[Motion] source={model_file or 'fresh'} start={model.num_timesteps}", flush=True)
-    for _ in range(steps//256):
+    for _ in rollouts(steps, hours):
         before = model.policy.action_net.weight.detach().clone()
         count = motion.moves
         model.learn(total_timesteps=256, reset_num_timesteps=False)
@@ -164,6 +182,8 @@ def main(args):
     profile = _profile(args)
     game = profile["name"]
     folder = _game_dir(args, profile)
+    if args.hours is not None and (not math.isfinite(args.hours * 3600) or args.hours <= 0):
+        raise SystemExit("--hours must be a positive finite duration")
     if args.steps < 0 or args.steps % 256:
         raise SystemExit("--steps must be zero or a positive multiple of 256")
     if profile["kind"] != "monsterlily" and any(not profile["keys"].get(k) for k in KEYS):
@@ -181,7 +201,7 @@ def main(args):
         motion = Motion(low, game)
         motion.verify()
         motion.total = motion.moves = motion.episodes = motion.stalled = 0
-        if args.steps:
-            train(motion, root/variant, args.steps, Path(args.resume_from) if args.resume_from else None)
+        if args.steps or args.hours is not None:
+            train(motion, root/variant, args.steps, Path(args.resume_from) if args.resume_from else None, hours=args.hours)
     finally:
         low.close()
