@@ -127,6 +127,8 @@ KIND_CHAR = {"player": "@", "monster": "M", "item": "*", "stairs": ">", "wall": 
 class GraphicalGame(GameAdapter):
     def __init__(self, profile, game_dir=None, data_dir=None, log=print):
         super().__init__(profile, game_dir, log)
+        self.brogue = profile["name"] == "brogue"
+        self.client = None
         self.cmd = None
         self.output = None
         self.proc = None
@@ -144,14 +146,27 @@ class GraphicalGame(GameAdapter):
         self.stop()
         cmd, cwd = (self.cmd, self.game_dir) if self.cmd else resolve_executable(self.profile, self.game_dir)
         self.prev_ids = self.prev_player = self.last_action = None
+        self.brogue_ref = None
         self.text, self.text_at, self.steps = "", 0, 0
         self.output = tempfile.TemporaryFile()
-        self.log(f"[Graphical] launching {cmd!r} in {cwd}")
-        self.proc = process.launch(cmd, cwd=cwd, env=dict(os.environ, **self.profile.get("env", {})),
+        self.log(f"[Graphical runtime-check-2] launching {cmd!r} in {cwd}")
+        env = dict(os.environ, **self.profile.get("env", {}))
+        if self.profile["name"] == "adom" and cwd:
+            from .adom_runtime import game_env
+            game_env(cwd, env)
+        self.proc = process.launch(cmd, cwd=cwd, env=env,
                                    output=self.output)
         self.keys.bind(self.proc.pid, self.profile.get("window_title") or None)
         self.started_at = time.time()
-        time.sleep(float(os.environ.get("GFX_BOOT_WAIT", "8")))
+        until = time.monotonic() + float(os.environ.get("GFX_BOOT_WAIT", "8"))
+        while time.monotonic() < until:
+            self.check_process()
+            time.sleep(.1)
+        self.check_process()
+        if self.brogue or (os.name == "posix" and os.environ.get("ROGUEBOT_DOCKER") == "1"):
+            from .brogue import wait_client
+            self.client = None
+            wait_client(self)
         return self
 
     def stop(self):
@@ -220,11 +235,16 @@ class GraphicalGame(GameAdapter):
                     best, score = gid, sc
         return best if score >= 0.8 else None
 
-    def _learn(self, ids, shapes):
+    def _learn(self, ids, shapes, detected=None):
         """Update the ontology from what the last action did."""
         pid = self.ont.player_id() or self._player_prior(shapes)
         pos = [(x, y) for y, r in enumerate(ids) for x, g in enumerate(r) if g == pid] if pid else []
         player = pos[0] if len(pos) == 1 else None
+        if self.brogue:
+            player = detected
+            if player:
+                ids[player[1]][player[0]] = "brogue-player"
+                self.ont.bump("brogue-player", "player", 3)
         a, prev = self.last_action, self.prev_ids
         if prev and ids and len(prev) == len(ids) and len(prev[0]) == len(ids[0]):
             moved = {}
@@ -266,20 +286,54 @@ class GraphicalGame(GameAdapter):
         except ImportError:
             return _tesseract(t)
 
-    def observe(self):
+    def check_process(self):
         if not self.alive():
             self.output.seek(max(0, os.fstat(self.output.fileno()).st_size - 1500))
             detail = self.output.read().decode(errors="replace").strip()
-            raise RuntimeError(f"game exited ({self.proc.returncode}): {detail}")
+            if self.profile["name"] == "adom" and "steam.sh" in detail:
+                raise RuntimeError("ADOM requested a Steam client. Use a standalone build or native Steam session. " + detail)
+            raise RuntimeError(f"game exited ({self.proc.returncode}): {detail or 'no stdout/stderr'}")
+
+    def observe(self):
+        self.check_process()
         frame = self.grabber.grab()
+        self.check_process()
         self.steps += 1
-        ids, shapes = self._ids(frame)
+        if self.client and not self.brogue:
+            x,y,w,h = self.client
+            frame = frame[y:y+h,x:x+w]
+        if self.brogue:
+            from .brogue import read_board
+            delta = MOVES.get(self.last_action, (0,0) if self.last_action == "WAIT" else None)
+            for attempt in range(3):
+                if attempt:
+                    time.sleep(.15)
+                    self.check_process()
+                    frame = self.grabber.grab()
+                if self.client:
+                    x, y, w, h = self.client
+                    frame = frame[y:y+h, x:x+w]
+                board, detected, score = read_board(frame, self.prev_player, delta,
+                                                     getattr(self, "brogue_ref", None))
+                if detected is not None:
+                    break
+            cw, ch = board.shape[1] // 79, board.shape[0] // 29
+            self.cell = cw, ch, 0, 0
+            if detected is not None and score >= .72 and getattr(self, "brogue_ref", None) is None:
+                x,y = detected
+                self.brogue_ref = cv2.cvtColor(board[y*ch:(y+1)*ch,x*cw:(x+1)*cw], cv2.COLOR_BGR2GRAY)
+            if self.steps <= 10 or detected is None:
+                self.log(f"[Brogue] action={self.last_action} prev={self.prev_player} "
+                         f"player={detected} match={score:.3f} samples={attempt+1}")
+            ids, shapes = self._ids(board)
+        else:
+            ids, shapes = self._ids(frame)
         f = Frame(image=frame)
         if ids is None:
             f.text = self._ocr(frame)
             f.status = self.classify_text(f.text) or (PROMPT if self.prompt_key(f.text, starting=True) else UNKNOWN)
             return f
-        player = self._learn(ids, shapes)
+        player = self._learn(ids, shapes, detected if self.brogue else None)
         f.grid = ["".join(KIND_CHAR.get(self.ont.kind(g), "?") for g in r) for r in ids]
         f.extra["ids"] = ids
         f.player = player
@@ -294,7 +348,7 @@ class GraphicalGame(GameAdapter):
                     f.stairs.append((x, y))
         import hashlib
         f.signature = hashlib.blake2b("".join("".join(r) for r in ids).encode(), digest_size=8).hexdigest()
-        if player is None or self.steps - self.text_at >= self.ocr_every:
+        if player is None or self.steps == 1 or self.steps - self.text_at >= self.ocr_every:
             self.text, self.text_at = self._ocr(frame), self.steps
         f.text = self.text
         outcome = self.classify_text(self.text)
@@ -304,6 +358,7 @@ class GraphicalGame(GameAdapter):
             f.status = PROMPT
         else:
             f.status = PLAYING if player else MENU
+
         if self.steps % 200 == 0:
             self.ont.save()
         return f

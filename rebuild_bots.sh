@@ -13,6 +13,9 @@
 #   ./rebuild_bots.sh probe                time torch's CPU math under each thread/kernel setting (use if startup hangs)
 #   ./rebuild_bots.sh build                rebuild the image only
 #
+#   ./rebuild_bots.sh train                choose game and duration
+#   ./rebuild_bots.sh train brogue 2^13    8192 additional steps
+#   ./rebuild_bots.sh train nethack 1.5h   90 minutes plus rollout completion
 # Options (environment variables):  ENVS=3 (games in parallel, max 3)  STEPS=1000000
 #   LOG_IMAGES=0 (no debug images)  MANAGER=models/manager_final.zip (watch with a learned manager)
 #   PRUNE=1 (also prune ALL stopped containers / dangling images / unused networks on this machine)
@@ -37,6 +40,7 @@ MODES=(
   "probe        diagnose slow/hanging torch CPU math"
   "export       export the knowledge base (bundle + zip in ./data)"
   "build        rebuild the image only"
+  "train        choose a game and train by steps or hours"
 )
 
 if [[ -z "$MODE" ]]; then
@@ -45,6 +49,62 @@ if [[ -z "$MODE" ]]; then
   select line in "${MODES[@]}"; do
     [[ -n "${line:-}" ]] && { MODE="${line%% *}"; break; }
   done
+fi
+
+# Triad uses a separate one-worker launcher. Keep legacy Compose services running.
+if [[ "$MODE" == train ]]; then
+  games=(brogue nethack rogue monsterlily adom cogmind cavesofqud rogueelements)
+  game="$ARG"
+  budget="${3:-}"
+  dir="${4:-}"
+  if (( $# > 4 )); then echo 'Usage: ./rebuild_bots.sh train GAME BUDGET [DIRECTORY]' >&2; exit 2; fi
+  if [[ -z "$game" ]]; then
+    PS3="Game number: "
+    select choice in "${games[@]}"; do
+      if [[ -n "$choice" ]]; then game=$choice; break; fi
+    done
+  fi
+  [[ " ${games[*]} " == *" $game "* && "$game" =~ ^[a-z]+$ ]] || { echo "Unknown game: $game" >&2; exit 2; }
+  if [[ -z "$budget" ]]; then
+    echo '1) Power-of-two steps (additional steps)'
+    echo '2) Hours (finish and save the current rollout)'
+    read -rp 'Duration type [1/2]: ' kind
+    case "$kind" in
+      1) read -rp 'Steps, e.g. 256, 512, 1024, 8192 or 2^14: ' budget ;;
+      2) read -rp 'Hours, e.g. 0.5, 1 or 4: ' budget; budget="${budget}h" ;;
+      *) echo 'Choose 1 or 2.' >&2; exit 2 ;;
+    esac
+    if (( $# < 4 )); then
+      read -rp 'Game directory [Enter for default]: ' dir
+    fi
+  fi
+  if [[ "$budget" =~ ^2\^([0-9]{1,2})$ ]]; then
+    exponent=$((10#${BASH_REMATCH[1]}))
+    (( exponent >= 8 && exponent <= 62 )) || { echo 'Use 2^8 through 2^62.' >&2; exit 2; }
+    budget=$((1 << exponent))
+  fi
+  if [[ "$budget" =~ ^[1-9][0-9]{0,18}$ ]]; then
+    if (( budget < 256 || (budget & (budget - 1)) != 0 )); then
+      echo 'Steps must be a power of two, at least 256.' >&2; exit 2
+    fi
+    duration="$budget additional steps"
+  elif [[ "$budget" =~ ^([0-9]+([.][0-9]+)?|[.][0-9]+)h$ && "$budget" =~ [1-9] ]]; then
+    duration="${budget%h} hours, rounded up to a completed rollout"
+  else
+    echo 'Use a power of two (8192 or 2^13) or positive hours (0.5h).' >&2; exit 2
+  fi
+  [[ "$dir" != "~/"* ]] || dir="$HOME/${dir:2}"
+  [[ -z "$dir" || -d "$dir" ]] || { echo "Missing directory: $dir" >&2; exit 2; }
+  echo "Triad movement training | $game | $duration | one worker"
+  flags=()
+  if [[ "$game" == cogmind ]]; then
+    flags+=(--build-arg WITH_WINE=1)
+    export TRIAD_IMAGE="${TRIAD_IMAGE:-triad-training:wine}"
+  else
+    export TRIAD_IMAGE="${TRIAD_IMAGE:-triad-training:local}"
+  fi
+  docker build "${flags[@]}" -t "$TRIAD_IMAGE" .
+  exec bash ./docker/motion.sh "$game" "$budget" "$dir"
 fi
 
 # choose_model <regex> <prompt>: explicit path argument wins; else newest match, or a menu if several

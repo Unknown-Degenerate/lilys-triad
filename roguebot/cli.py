@@ -82,6 +82,24 @@ def cmd_verify(args):
         env.frame = env.game.observe()
         if env.frame.status != "PLAYING" or env.frame.player is None or not env.game.alive():
             sys.exit(f"WAIT failed: {env.frame.status}")
+        if prof["name"] == "brogue":
+            from roguebot.games.profiles import MOVES
+            origin = env.frame.player
+            for action in ("N", "E", "W", "S", "NE", "NW", "SE", "SW"):
+                if not env.game.act(action):
+                    sys.exit("Brogue movement input failed")
+                env.frame = env.game.observe()
+                capture("move-" + action)
+                if env.frame.status != "PLAYING" or not env.frame.player:
+                    sys.exit("Lost Brogue player during movement test")
+                x, y = env.frame.player
+                if (x-origin[0], y-origin[1]) == MOVES[action]:
+                    _log(f"[Verify] {action}: {origin} -> {(x,y)}")
+                    break
+                if (x,y) != origin:
+                    sys.exit("Unexpected Brogue displacement")
+            else:
+                sys.exit("No verified Brogue movement. Training blocked.")
         _log(f"[Verify] {prof['name']} PLAYING player={env.frame.player} "
              f"changed={env.frame.signature != before} output={folder}")
     finally:
@@ -226,6 +244,15 @@ def main(argv=None):
         p.add_argument("--cmd", help="exact command line to start the game (overrides the profile)")
         p.add_argument("--models", help="model folder (default ./models or $ROGUEBOT_MODELS)")
 
+    from roguebot.training.motion import main as motion_main
+    p = sub.add_parser("motion", help="verify directional movement then optionally train 9 actions")
+    game_args(p)
+    duration = p.add_mutually_exclusive_group()
+    duration.add_argument("--steps", type=int, default=0)
+    duration.add_argument("--hours", type=float, help="Train for this many hours, finishing the last rollout")
+    p.add_argument("--variant", default="base", help="Separate save slot for mods or game builds")
+    p.add_argument("--resume-from", help="trusted Brogue motion9 diagnostic directory")
+    p.set_defaults(func=motion_main)
     p = sub.add_parser("verify", help="test startup and WAIT without training")
     game_args(p)
     p.set_defaults(func=cmd_verify)

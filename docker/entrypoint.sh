@@ -1,7 +1,7 @@
 #!/bin/bash
 # Starts one Xvfb display (+ openbox) per game slot: :99, :100, ... then runs the command.
 SLOTS="${ACTOR_SLOTS:-3}"
-mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+if [[ ! -d /tmp/.X11-unix ]]; then mkdir -m 1777 /tmp/.X11-unix; fi
 for ((i = 0; i < SLOTS; i++)); do
   d=$((99 + i))
   Xvfb ":$d" -screen 0 1920x1080x24 -nolisten tcp >/dev/null 2>&1 &

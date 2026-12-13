@@ -14,7 +14,8 @@
  },
  "args": [],
  "env": {
-  "ROGUEOPTS": "name=bot,noskull,passgo,nojump"
+  "ROGUEOPTS": "name=bot,noskull,passgo,nojump",
+  "TERM": "vt100"
  },
  "size": [
   80,
@@ -70,7 +71,8 @@
   "REST\\s+IN\\s+PEACE",
   "[Kk]illed by",
   "You die",
-  "died of"
+  "died of",
+  "(?i)Hp:\\s*0\\(\\d+\\)"
  ],
  "victory": [
   "A total winner",
@@ -78,6 +80,10 @@
   "Congratulations"
  ],
  "prompts": [
+  [
+   "(?i)-+more-+",
+   "space"
+  ],
   [
    "--More--",
    "Return"

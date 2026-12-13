@@ -137,6 +137,12 @@ class RogueEnv(gym.Env):
             fr = self.frame
             if fr.status in (PLAYING, DEAD, VICTORY):
                 return fr.status
+            if starting and getattr(self.game, "brogue", False) and fr.status != PROMPT:
+                if self.game.steps >= 3:
+                    return fr.status
+                time.sleep(.5)
+                self.frame = self.game.observe()
+                continue
             key = self.game.prompt_key(fr.text, starting=starting or fr.player is None)
             if key is None:
                 key = "Return" if fr.status == MENU and starting else "Escape" if fr.status == MENU else "space"
@@ -152,6 +158,8 @@ class RogueEnv(gym.Env):
             self.game.start()
             self.frame = self.game.observe()
             status = self._settle_nonplay(starting=True, budget=self.max_nonplay * 2)
+            if hasattr(self.game, "check_process"):
+                self.game.check_process()
             if status != PLAYING or self.frame.player is None or not self.game.alive():
                 raise RuntimeError(f"startup ended in {status}, player={self.frame.player}: "
                                    f"{self.frame.text.strip()[-600:]}")
@@ -233,6 +241,16 @@ class MonsterLilyLow(gym.Wrapper):
 
     ACTION_NAMES = ["N", "S", "W", "E", "WAIT", "DESCEND", "PICKUP", "PEE", "INVENTORY", "CANCEL", "USE", "EQUIP",
                     "DROP", "NW", "NE", "SW", "SE", "THROW", "REST", "EXAMINE"]
+
+    def close(self):
+        self.env.env._stop_game()
+        super().close()
+
+    def reset(self, **kw):
+        obs, info = self.env.reset(**kw)
+        if self.env.last_state.get("screen_type") != "GAMEPLAY" or self.facts().player is None:
+            raise GameStartupError("Monster Lily did not reach gameplay")
+        return obs, info
 
     def __init__(self, env):
         super().__init__(env)

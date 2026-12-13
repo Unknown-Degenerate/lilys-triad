@@ -10,7 +10,6 @@ import shutil
 
 from roguebot.platform import IS_WINDOWS, user_data_dir
 from roguebot.platform import steam
-from roguebot.platform.process import find_executable
 
 ACTIONS = ["N", "S", "W", "E", "NW", "NE", "SW", "SE", "WAIT", "REST", "DESCEND", "ASCEND", "PICKUP",
            "EXAMINE", "USE", "EQUIP", "THROW", "INVENTORY", "CANCEL", "CONFIRM"]
@@ -118,10 +117,15 @@ def resolve_executable(profile, game_dir=None, refresh_steam=False):
             d = os.path.join(folder, sub) if sub else folder
             if not os.path.isdir(d):
                 continue
-            exe = find_executable(d, [os.path.basename(c) for c in cands])
+            # Only named candidates. A launcher helper at the root must not hide a binary in bin/.
+            matches = (path for c in cands for path in sorted(glob.glob(os.path.join(glob.escape(d), os.path.basename(c))))
+                       if os.path.isfile(path))
+            exe = next(matches, None)
             if exe:
                 cmd = [exe] + list(profile["args"])
                 if not IS_WINDOWS and profile.get("wine_on_linux") and exe.lower().endswith(".exe"):
+                    if not shutil.which("wine"):
+                        raise FileNotFoundError("Cogmind needs Wine. Build with --build-arg WITH_WINE=1")
                     cmd = ["wine"] + cmd
                 return cmd, os.path.dirname(exe)
     where = game_dir or "PATH / Steam"
