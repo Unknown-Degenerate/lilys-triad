@@ -137,6 +137,12 @@ class RogueEnv(gym.Env):
             fr = self.frame
             if fr.status in (PLAYING, DEAD, VICTORY):
                 return fr.status
+            if starting and getattr(self.game, "brogue", False) and fr.status != PROMPT:
+                if self.game.steps >= 3:
+                    return fr.status
+                time.sleep(.5)
+                self.frame = self.game.observe()
+                continue
             key = self.game.prompt_key(fr.text, starting=starting or fr.player is None)
             if key is None:
                 key = "Return" if fr.status == MENU and starting else "Escape" if fr.status == MENU else "space"

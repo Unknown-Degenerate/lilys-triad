@@ -12,7 +12,12 @@ esac
 case "$mode" in verify|train|play) ;; *) exit 2 ;; esac
 [[ -d "$source_dir" ]] || { echo "Missing game folder: $source_dir" >&2; exit 1; }
 source_dir=$(realpath "$source_dir")
-docker compose run --rm --no-deps -e ACTOR_SLOTS=1 -e SDL_AUDIODRIVER=dummy \
+extra=()
+if [[ "$game" == adom && -n "${ADOM_STEAM_API:-}" ]]; then
+  [[ -f "$ADOM_STEAM_API" ]] || { echo "Missing $ADOM_STEAM_API"; exit 1; }
+  extra=(-v "$(realpath "$ADOM_STEAM_API"):/mnt/steam32/libsteam_api.so:ro")
+fi
+docker compose run "${extra[@]}" --rm --no-deps -e ACTOR_SLOTS=1 -e SDL_AUDIODRIVER=dummy \
   -e STEPS="${STEPS:-5000}" -e TIER="${TIER:-executor}" \
   -v "$source_dir:/mnt/triad-install:ro" actor bash -ec '
     game=$1
@@ -24,7 +29,13 @@ docker compose run --rm --no-deps -e ACTOR_SLOTS=1 -e SDL_AUDIODRIVER=dummy \
       test -f "$dir/adom" || { echo "Missing adom in mounted folder"; exit 1; }
       test -x /lib/ld-linux.so.2 || { echo "Missing i386 loader. Rebuild actor."; exit 1; }
       chmod u+x "$dir/adom"
-      deps=$(ldd "$dir/adom" 2>&1) || { echo "$deps"; exit 1; }
+      if [[ -f /mnt/steam32/libsteam_api.so ]]; then
+        mkdir -p "$dir/.triad32"
+        cp /mnt/steam32/libsteam_api.so "$dir/.triad32/"
+      fi
+      api=$(python -c "import sys; from roguebot.games.adom_runtime import steam_api; print(steam_api(sys.argv[1]))" "$dir")
+      echo "ADOM Steam API: $api"
+      deps=$(LD_LIBRARY_PATH="$(dirname "$api")" ldd "$dir/adom" 2>&1) || { echo "$deps"; exit 1; }
       if grep -F "not found" <<< "$deps"; then exit 1; fi
     else
       for exe in brogue brogue-ce; do if [[ -f "$dir/$exe" ]]; then chmod u+x "$dir/$exe"; fi; done

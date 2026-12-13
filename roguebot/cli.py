@@ -82,6 +82,23 @@ def cmd_verify(args):
         env.frame = env.game.observe()
         if env.frame.status != "PLAYING" or env.frame.player is None or not env.game.alive():
             sys.exit(f"WAIT failed: {env.frame.status}")
+        if prof["name"] == "brogue":
+            from roguebot.games.profiles import MOVES
+            origin = env.frame.player
+            for action in ("N", "E", "W", "S", "NE", "NW", "SE", "SW"):
+                if not env.game.act(action):
+                    sys.exit("Brogue movement input failed")
+                env.frame = env.game.observe()
+                if env.frame.status != "PLAYING" or not env.frame.player:
+                    sys.exit("Lost Brogue player during movement test")
+                x, y = env.frame.player
+                if (x-origin[0], y-origin[1]) == MOVES[action]:
+                    _log(f"[Verify] {action}: {origin} -> {(x,y)}")
+                    break
+                if (x,y) != origin:
+                    sys.exit("Unexpected Brogue displacement")
+            else:
+                sys.exit("No verified Brogue movement. Training blocked.")
         _log(f"[Verify] {prof['name']} PLAYING player={env.frame.player} "
              f"changed={env.frame.signature != before} output={folder}")
     finally:
