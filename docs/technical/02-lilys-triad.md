@@ -1,3 +1,5 @@
+> Historical design proposal. For executable commands in this revision see [README.md](../../README.md). The installed module is `roguebot`.
+
 # Lily's Triad — normative implementation specification v3.0
 Date: 2026-12-11. Status: design, not implemented or benchmarked. Audience: autonomous coding and training agents.
 

@@ -13,6 +13,7 @@ x-common: &common
     COORDINATOR_URL: http://coordinator:8765
     ROGUEBOT_AUTHKEY: ${ROGUEBOT_AUTHKEY:-change-me-authkey}
     ROGUEBOT_TOKEN: ${ROGUEBOT_TOKEN:-change-me-token}
+    GAME_DIR: ${GAME_DIR:-}
     GAME_PATH: /app/game/MonsterLily/monsterlily
     RETRAIN_WINDOW: ${RETRAIN_WINDOW:-600}
     RETRAIN_DEATHS: ${RETRAIN_DEATHS:-590}

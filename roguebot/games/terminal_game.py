@@ -1,4 +1,4 @@
-"""Adapter for console roguelikes (rogue, nethack, brogue --term, adom): pty + emulated screen + profile rules."""
+"""Adapter for console roguelikes (rogue, nethack, other console games): pty + emulated screen + profile rules."""
 import os
 import re
 import time
@@ -140,7 +140,8 @@ class TerminalGame(GameAdapter):
         if outcome:
             f.status = outcome
         elif not self.alive():
-            f.status = DEAD if self.uptime() > 5 else UNKNOWN
+            code = self.session.proc.poll() if self.session.proc is not None else None
+            raise RuntimeError(f"{self.cmd!r} exited ({code}): {text.strip()[-800:]}")
         elif self.prompt_key(text, starting=f.player is None):
             f.status = PROMPT
         elif f.player is not None:

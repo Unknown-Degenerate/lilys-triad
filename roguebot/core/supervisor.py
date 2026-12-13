@@ -18,6 +18,7 @@ import time
 import traceback
 
 from .loop_guard import LoopGuard
+from roguebot.games.base import GameStartupError
 
 
 class Watchdog:
@@ -144,7 +145,10 @@ class Supervisor:
                         self.env = self.make_env()
                     outcome = self.play_episode()
                     fails = 0
-                except Exception as exc:                      # a crash never ends the cycle
+                except GameStartupError:
+                    self.stats["errors"] += 1
+                    raise
+                except Exception as exc:
                     self.stats["errors"] += 1
                     fails += 1
                     self.log(f"[Supervisor] error: {exc}\n{traceback.format_exc(limit=4)}")

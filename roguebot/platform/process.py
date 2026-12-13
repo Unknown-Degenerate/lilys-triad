@@ -13,7 +13,7 @@ from . import IS_WINDOWS
 
 def launch(cmd, cwd=None, env=None, log_path=None, **kw):
     """Popen in a new process group. cmd is a list. stdout/stderr go to log_path (or are discarded)."""
-    out = open(log_path, "ab") if log_path else subprocess.DEVNULL
+    out = open(log_path, "ab") if log_path else kw.pop("output", subprocess.DEVNULL)
     if IS_WINDOWS:
         kw.setdefault("creationflags", subprocess.CREATE_NEW_PROCESS_GROUP)
     else:
