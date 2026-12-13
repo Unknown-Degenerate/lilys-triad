@@ -1,27 +1,49 @@
 # Lily’s Triad
 
-> **Stable baseline for Brogue CE movement only.** The executor completed 512 live steps and four PPO updates with finite weights. Dungeon progression, the other tiers and the other games remain experimental.
+**Testing branch.** Lily’s Triad learns by playing with itself as three different people. The strategist chooses a goal, the tactician picks a way to reach it, and the executor presses the keys. They share one character and one death screen.
 
-Lily’s Triad is a bot learning to play roguelikes by playing with itself as three different people. They share one character, one keyboard and, inevitably, one death screen.
+The current experiment trains the executor on eight directions and wait. Its nine-action policy cannot explicitly descend or manage equipment. Keep it separate from the full-action trainer. The stable branch preserves the original Brogue CE diagnostic.
 
-| Who | Question | Example |
-|---|---|---|
-| Strategist | What should we accomplish? | “Get to the next floor.” |
-| Tactician | How do we get there? | “Go around the enemy.” |
-| Executor | Which key do I press now? | “One step west.” |
+## Run a movement test
 
-The three roles cooperate on a single run. Training starts with the executor. The tactician then learns to direct it, and the strategist learns to choose longer-term goals. The project uses hierarchical reinforcement learning. There are no opposing copies of the bot in the dungeon.
-
-## Reproduce the baseline
-
-From the repository root on Linux x86-64 with Docker, build the image and run the original nine-action diagnostic. The output directory must be fresh because the diagnostic starts a new model.
+On Linux x86-64 with Docker, build once from this checkout. The launcher runs one worker with a temporary writable game copy. Supply your own installations. The default step count is zero, which tests directional movement only.
 
 ```bash
-docker build -t triad-check:1b262f5 .
-TRIAD_OUTPUT="$(mktemp -d "$HOME/Downloads/triad-run.XXXXXX")" \
-BROGUE_DIR="$HOME/Downloads/roguebot_v3/game/BrogueCE-linux" bash docker/brogue-ppo.sh
+docker build -t triad-testing:local .
+./docker/motion.sh brogue
+./docker/motion.sh nethack
+./docker/motion.sh rogue 0 /path/to/rogue-directory
+./docker/motion.sh monsterlily 0 "/path/to/Monster Lily"
+./docker/motion.sh adom 0 /path/to/ADOM
+./docker/motion.sh cavesofqud 0 "/path/to/Caves of Qud"
+./docker/motion.sh rogueelements 0 /path/to/PMDO
+docker build --build-arg WITH_WINE=1 -t triad-testing:wine .
+TRIAD_IMAGE=triad-testing:wine ./docker/motion.sh cogmind 0 /path/to/Cogmind
 ```
 
-The live run recorded 293 movements and 96 distinct coordinate pairs across five launches. Coordinates can repeat across maps. The earlier synthetic check used 20 actions. The live policy uses eight directions and wait. It cannot descend, and its weights cannot be loaded into a 20-action model.
+## Continue training
 
-Keep `motion9.zip` together with `motion9-normalize.pkl`. Existing trained weights and game files are external. The generic training CLI uses a different action space. Development continues on `testing`.
+```bash
+RESUME_FROM="$HOME/Downloads/triad-check/ppo" ./docker/motion.sh brogue 512
+./docker/motion.sh nethack 512
+./docker/motion.sh rogue 512 /path/to/rogue-directory
+```
+
+Use a multiple of 256 additional steps. The first Brogue import reads your trusted local `motion9.zip` and `motion9-normalize.pkl` through a read-only mount. Omit RESUME_FROM for a new run. A saved testing checkpoint takes precedence. Use a distinct VARIANT value for a mod or a different game build.
+
+Each completed rollout stores policy, normalization and movement statistics together under `shared/models/motion9/<game>/<variant>/step-*`. Check disk space for long runs. Resume restores weights, optimizer and normalization and starts a new episode. The movement probe is excluded from training counts. The worker stops after 64 consecutive unconfirmed actions. A centred camera uses map scrolling to infer movement, so check the results against screenshots.
+
+## Evidence and limits
+
+| Game | Current evidence |
+|---|---|
+| Brogue CE | User verified 512 live steps on stable. Testing imported a simulated checkpoint of the same format. |
+| NetHack 3.6.7 | Native Linux, real game. Saved at step 256 and resumed to 512. |
+| Rogue | Native Linux, real game. Saved at step 256 and resumed to 512, including a death and restart. |
+| Monster Lily | Dedicated screen reader and action indices. New movement mode needs live validation. |
+| ADOM | Steam edition needs a running Steam client. The isolated image cannot start that client. Try a compatible standalone build. |
+| Caves of Qud | Experimental graphical reader. Use classic ASCII display. |
+| Cogmind | Experimental Wine route. Use ASCII mode. |
+| Rogue Elements | Experimental PMDO or Linux x86_64 executable profile. Key bindings vary by game. |
+
+Native Linux equivalent with dependencies installed is `./roguebot.sh motion --game nethack --steps 512`. Native launches use the installed game and its save environment. Use disposable saves. Native models go under `models/motion9`. The launcher accepts custom JSON profiles via the native CLI. Automated checks run with `python -m pytest -q`. Docker builds and the remaining graphical games need local verification.

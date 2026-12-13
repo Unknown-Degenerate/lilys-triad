@@ -16,7 +16,8 @@
    "cogmind.exe"
   ],
   "linux": [
-   "COGMIND.exe"
+   "COGMIND.exe",
+   "cogmind.exe"
   ]
  },
  "wine_on_linux": true,

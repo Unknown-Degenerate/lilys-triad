@@ -244,6 +244,13 @@ def main(argv=None):
         p.add_argument("--cmd", help="exact command line to start the game (overrides the profile)")
         p.add_argument("--models", help="model folder (default ./models or $ROGUEBOT_MODELS)")
 
+    from roguebot.training.motion import main as motion_main
+    p = sub.add_parser("motion", help="verify directional movement then optionally train 9 actions")
+    game_args(p)
+    p.add_argument("--steps", type=int, default=0)
+    p.add_argument("--variant", default="base", help="Separate save slot for mods or game builds")
+    p.add_argument("--resume-from", help="trusted Brogue motion9 diagnostic directory")
+    p.set_defaults(func=motion_main)
     p = sub.add_parser("verify", help="test startup and WAIT without training")
     game_args(p)
     p.set_defaults(func=cmd_verify)

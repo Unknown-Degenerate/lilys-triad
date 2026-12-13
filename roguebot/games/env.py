@@ -242,6 +242,16 @@ class MonsterLilyLow(gym.Wrapper):
     ACTION_NAMES = ["N", "S", "W", "E", "WAIT", "DESCEND", "PICKUP", "PEE", "INVENTORY", "CANCEL", "USE", "EQUIP",
                     "DROP", "NW", "NE", "SW", "SE", "THROW", "REST", "EXAMINE"]
 
+    def close(self):
+        self.env.env._stop_game()
+        super().close()
+
+    def reset(self, **kw):
+        obs, info = self.env.reset(**kw)
+        if self.env.last_state.get("screen_type") != "GAMEPLAY" or self.facts().player is None:
+            raise GameStartupError("Monster Lily did not reach gameplay")
+        return obs, info
+
     def __init__(self, env):
         super().__init__(env)
         self.action_names = list(self.ACTION_NAMES[:env.action_space.n])

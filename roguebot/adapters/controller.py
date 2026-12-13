@@ -36,7 +36,8 @@ class Controller:
         searches = []
         if self.target_pid:
             searches.append(["xdotool", "search", "--onlyvisible", "--pid", str(self.target_pid)])
-        searches.append(["xdotool", "search", "--onlyvisible", "--name", self.window_name])
+        if self.window_name:
+            searches.append(["xdotool", "search", "--onlyvisible", "--name", self.window_name])
 
         for command in searches:
             try:

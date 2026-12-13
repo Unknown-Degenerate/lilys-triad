@@ -163,7 +163,7 @@ class GraphicalGame(GameAdapter):
             self.check_process()
             time.sleep(.1)
         self.check_process()
-        if self.brogue:
+        if self.brogue or (os.name == "posix" and os.environ.get("ROGUEBOT_DOCKER") == "1"):
             from .brogue import wait_client
             self.client = None
             wait_client(self)
@@ -290,6 +290,8 @@ class GraphicalGame(GameAdapter):
         if not self.alive():
             self.output.seek(max(0, os.fstat(self.output.fileno()).st_size - 1500))
             detail = self.output.read().decode(errors="replace").strip()
+            if self.profile["name"] == "adom" and "steam.sh" in detail:
+                raise RuntimeError("ADOM requested a Steam client. Use a standalone build or native Steam session. " + detail)
             raise RuntimeError(f"game exited ({self.proc.returncode}): {detail or 'no stdout/stderr'}")
 
     def observe(self):
@@ -297,6 +299,9 @@ class GraphicalGame(GameAdapter):
         frame = self.grabber.grab()
         self.check_process()
         self.steps += 1
+        if self.client and not self.brogue:
+            x,y,w,h = self.client
+            frame = frame[y:y+h,x:x+w]
         if self.brogue:
             from .brogue import read_board
             delta = MOVES.get(self.last_action, (0,0) if self.last_action == "WAIT" else None)

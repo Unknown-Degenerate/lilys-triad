@@ -24,6 +24,7 @@ def wait_client(game):
     ctl = getattr(game.keys, "ctl", None)
     if ctl is None:
         return
+    title = game.profile.get("window_title", "").lower() if isinstance(game.profile, dict) else "brogue"
     until = time.monotonic() + 20
     listing = ""
     while time.monotonic() < until and game.alive():
@@ -31,25 +32,25 @@ def wait_client(game):
             listing = ctl._run(["wmctrl", "-lpG"], timeout=2).stdout
             for row in listing.splitlines():
                 fields = row.split(None, 8)
-                if len(fields) != 9 or "brogue" not in fields[8].lower():
+                if len(fields) != 9 or (title and title not in fields[8].lower()):
                     continue
                 pid = int(fields[2])
                 if pid <= 0 or os.getpgid(pid) != game.proc.pid:
                     continue
                 xid = int(fields[0], 16)
                 x, y, w, h = client_rect(xid)
-                if w < 600 or h < 238 or x < 0 or y < 0:
+                if w < 320 or h < 200 or x < 0 or y < 0:
                     continue
                 ctl.set_target_pid(pid)
                 ctl.window_id = str(xid)
                 game.client = (x, y, w, h)
-                game.log(f"[Brogue] SDL pid={pid} client={game.client}")
+                game.log(f"[Window] pid={pid} client={game.client}")
                 return
         except (ProcessLookupError, subprocess.SubprocessError, ValueError, KeyError):
             pass
         time.sleep(.25)
     if game.alive():
-        raise RuntimeError(f"No usable Brogue SDL window in 20s. X11 windows: {listing[-500:]}")
+        raise RuntimeError(f"No usable {title} game window in 20s. X11 windows: {listing[-500:]}")
 
 
 def select_player(scores, previous=None, delta=None):

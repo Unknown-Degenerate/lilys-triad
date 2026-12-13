@@ -5,7 +5,9 @@
   "linux": [
    "nethack",
    "/usr/games/nethack",
-   "/usr/games/bin/nethack"
+   "/usr/games/bin/nethack",
+   "nethack-console",
+   "/usr/games/nethack-console"
   ],
   "windows": [
    "NetHack.exe",
@@ -17,7 +19,8 @@
   "bot"
  ],
  "env": {
-  "NETHACKOPTIONS": "!autopickup,number_pad:0,!legacy,!news,!splash_screen,pettype:none,time,showexp,disclose:-i -a -v -g -c -o,!checkpoint"
+  "NETHACKOPTIONS": "!autopickup,number_pad:0,!legacy,!news,!splash_screen,pettype:none,time,showexp,disclose:-i -a -v -g -c -o,!checkpoint",
+  "TERM": "xterm"
  },
  "size": [
   80,
@@ -32,7 +35,7 @@
   "NE": "u",
   "SW": "b",
   "SE": "n",
-  "WAIT": "s",
+  "WAIT": ".",
   "REST": "20s",
   "DESCEND": ">",
   "ASCEND": "<",
