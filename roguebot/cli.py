@@ -89,6 +89,7 @@ def cmd_verify(args):
                 if not env.game.act(action):
                     sys.exit("Brogue movement input failed")
                 env.frame = env.game.observe()
+                capture("move-" + action)
                 if env.frame.status != "PLAYING" or not env.frame.player:
                     sys.exit("Lost Brogue player during movement test")
                 x, y = env.frame.player

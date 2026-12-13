@@ -54,3 +54,17 @@ def test_window_uses_sdl_child(monkeypatch):
     wait_client(game)
     ctl.set_target_pid.assert_called_once_with(91)
     assert game.client == (260,221,1400,646)
+
+
+def test_track_weak_match_only_when_supported():
+    from roguebot.games.brogue import select_player
+    scores = np.zeros((29,79), np.float32)
+    scores[25,38] = .699
+    assert select_player(scores)[0] is None
+    assert select_player(scores,(38,26),(0,-1))[0] == (38,25)
+    assert select_player(scores,(38,26),(1,0))[0] is None
+    assert select_player(scores,(38,25),(0,-1))[0] == (38,25)
+    scores[3,4] = .66
+    assert select_player(scores,(38,26),(0,-1))[0] is None
+    scores[:] = 0
+    assert select_player(scores,(38,26),(0,-1))[0] is None

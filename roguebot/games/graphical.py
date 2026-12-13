@@ -146,6 +146,7 @@ class GraphicalGame(GameAdapter):
         self.stop()
         cmd, cwd = (self.cmd, self.game_dir) if self.cmd else resolve_executable(self.profile, self.game_dir)
         self.prev_ids = self.prev_player = self.last_action = None
+        self.brogue_ref = None
         self.text, self.text_at, self.steps = "", 0, 0
         self.output = tempfile.TemporaryFile()
         self.log(f"[Graphical runtime-check-2] launching {cmd!r} in {cwd}")
@@ -298,13 +299,27 @@ class GraphicalGame(GameAdapter):
         self.steps += 1
         if self.brogue:
             from .brogue import read_board
-            if self.client:
-                x, y, w, h = self.client
-                frame = frame[y:y+h, x:x+w]
-            board, detected, score = read_board(frame)
-            self.cell = board.shape[1] // 79, board.shape[0] // 29, 0, 0
-            if self.steps == 1 or detected is None:
-                self.log(f"[Brogue] player={detected} match={score:.3f}")
+            delta = MOVES.get(self.last_action, (0,0) if self.last_action == "WAIT" else None)
+            for attempt in range(3):
+                if attempt:
+                    time.sleep(.15)
+                    self.check_process()
+                    frame = self.grabber.grab()
+                if self.client:
+                    x, y, w, h = self.client
+                    frame = frame[y:y+h, x:x+w]
+                board, detected, score = read_board(frame, self.prev_player, delta,
+                                                     getattr(self, "brogue_ref", None))
+                if detected is not None:
+                    break
+            cw, ch = board.shape[1] // 79, board.shape[0] // 29
+            self.cell = cw, ch, 0, 0
+            if detected is not None and score >= .72 and getattr(self, "brogue_ref", None) is None:
+                x,y = detected
+                self.brogue_ref = cv2.cvtColor(board[y*ch:(y+1)*ch,x*cw:(x+1)*cw], cv2.COLOR_BGR2GRAY)
+            if self.steps <= 10 or detected is None:
+                self.log(f"[Brogue] action={self.last_action} prev={self.prev_player} "
+                         f"player={detected} match={score:.3f} samples={attempt+1}")
             ids, shapes = self._ids(board)
         else:
             ids, shapes = self._ids(frame)

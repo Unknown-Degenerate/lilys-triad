@@ -52,7 +52,23 @@ def wait_client(game):
         raise RuntimeError(f"No usable Brogue SDL window in 20s. X11 windows: {listing[-500:]}")
 
 
-def read_board(frame):
+def select_player(scores, previous=None, delta=None):
+    y, x = np.unravel_index(scores.argmax(), scores.shape)
+    pos = int(x), int(y)
+    score = float(scores[y, x])
+    runner = float(np.partition(scores.ravel(), -2)[-2])
+    if score >= .72 and score - runner >= .035:
+        return pos, score
+    # A weaker unique match can track an established position after a move.
+    # Never use proximity to select a runner-up or invent a position.
+    if previous is not None and delta is not None:
+        target = previous[0] + delta[0], previous[1] + delta[1]
+        if pos in (previous, target) and score >= .65 and score - runner >= .08:
+            return pos, score
+    return None, score
+
+
+def read_board(frame, previous=None, delta=None, template=None):
     """Resample with the renderer's integer cell boundaries. Never count the HUD as a player."""
     h, w = frame.shape[:2]
     cw, ch = w // 100, h // 34
@@ -72,20 +88,23 @@ def read_board(frame):
     gray = cv2.cvtColor(board, cv2.COLOR_BGR2GRAY)
     ref = gray[:ch,:cw]
     region = board[3*ch:32*ch,21*cw:]
-    if clipped:
+    refs = []
+    if ref.std() >= 9 and not clipped:
+        refs.append(ref)
+    if (w,h) == (1382,863):
         # Binary shape descriptor from the supplied map cell, 14 x 25.
         rows = [0,0,0,0,0,0,1008,1560,1032,2060,6628,6948,4900,4644,4644,
                 4644,4972,6648,6144,3072,1568,992,0,0,0]
         mask = (np.array(rows)[:,None] >> np.arange(13,-1,-1)) & 1
         ref = cv2.resize((mask * 255).astype(np.uint8), (cw,ch), interpolation=cv2.INTER_AREA)
-    if ref.std() < 9:
+        if clipped or previous is not None:
+            refs.append(ref)
+    if template is not None and template.shape == (ch,cw) and template.std() >= 9:
+        refs.append(template)
+    if not refs:
         return region, None, 0.
-    # Allow a one-pixel phase shift when the window is not a multiple of 100 x 34.
-    scores = cv2.matchTemplate(cv2.copyMakeBorder(gray[3*ch:,21*cw:],1,1,1,1,cv2.BORDER_REPLICATE),
-                               ref, cv2.TM_CCOEFF_NORMED)
-    by_cell = cv2.dilate(scores, np.ones((3,3),np.uint8))[1:29*ch:ch,1:79*cw:cw]
-    y,x = np.unravel_index(by_cell.argmax(), by_cell.shape)
-    score = float(by_cell[y,x])
-    by_cell[y,x] = -1
-    pos = (int(x), int(y)) if score >= .72 and score - by_cell.max() >= .035 else None
+    padded = cv2.copyMakeBorder(gray[3*ch:32*ch,21*cw:],1,1,1,1,cv2.BORDER_REPLICATE)
+    scores = np.maximum.reduce([cv2.matchTemplate(padded,t,cv2.TM_CCOEFF_NORMED) for t in refs])
+    by_cell = cv2.dilate(scores, np.ones((3,3),np.uint8))[1::ch,1::cw]
+    pos, score = select_player(by_cell, previous, delta)
     return region, pos, score
