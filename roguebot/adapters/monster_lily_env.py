@@ -482,6 +482,8 @@ class MonsterLilyEnv:
         self._enchant_dirty = False
         self._enchant_scan_step = -999
         self._reset_progress_trackers()
+        self._voyeur_terminal_logged = False
+        self._voyeur_event("start")
         self._last_msgs = []
         self._inv_streak = 0
         self.inv_count = 0
@@ -998,6 +1000,20 @@ class MonsterLilyEnv:
         else:
             self.descend_noops = 0
 
+    def _voyeur_event(self, event, depth=None, previous_depth=None):
+        """Emit observed dungeon events without changing gameplay or rewards."""
+        terminal = event in ("death", "victory", "terminal_unknown", "truncated")
+        if terminal and getattr(self, "_voyeur_terminal_logged", False):
+            return
+        if terminal:
+            self._voyeur_terminal_logged = True
+        if depth is None:
+            depth = self.best_floor
+        display = os.environ.get("DISPLAY", ":99")
+        extra = "" if previous_depth is None else f" previous_depth={previous_depth}"
+        print(f"[VOYEUR] event={event} worker={display} depth={depth}"
+              f" step={getattr(self, 'steps', 0)}{extra}", flush=True)
+
     def _floor_progress(self, ui, curr_map):
         """Depth and exploration reward. Both are high-water marks, so they cannot be farmed."""
         reward = 0.0
@@ -1011,6 +1027,7 @@ class MonsterLilyEnv:
             if self._floor_pending == floor:          # same reading twice in a row: not an OCR slip
                 reward += self.r_depth * (floor - self.best_floor)
                 print(f"[Env {os.environ.get('DISPLAY', ':99')}] new floor {floor} (+{reward:.0f})", flush=True)
+                self._voyeur_event("descent", floor, self.best_floor)
                 self.best_floor = floor
                 self._floor_pending = None
                 self._new_floor_trackers()
@@ -1152,9 +1169,11 @@ class MonsterLilyEnv:
 
         if state.get("screen_type") in ("UNKNOWN",) + self.TERMINAL_SCREENS and self._is_victory(state, frame):
             print(f"[Env {os.environ.get('DISPLAY', ':99')}] VICTORY screen (step {self.steps})", flush=True)
+            self._voyeur_event("victory")
             state["screen_type"] = "VICTORY"
             return state, float(os.environ.get("R_VICTORY", "500")), True, {"outcome": "victory", "floor": self.best_floor}
         if state.get("screen_type") in self.TERMINAL_SCREENS:
+            self._voyeur_event("terminal_unknown")
             disp = os.environ.get("DISPLAY", ":99")
             print(f"[Env {disp}] Episode ended on {state['screen_type']} "
                   f"(step {self.steps}, after {self._last_action}) - treating as death.", flush=True)
@@ -1178,6 +1197,7 @@ class MonsterLilyEnv:
             self._inv_streak = 0
 
         if state["screen_type"] == "DEATH":
+            self._voyeur_event("death")
             reward = -200.0
             done = True
             self._death_outcome = True
@@ -1284,6 +1304,8 @@ class MonsterLilyEnv:
             self.truncated = True
             info["truncated"] = True          # a time limit, not a death: the wrapper reports it as truncation
 
+        if info.get("truncated"):
+            self._voyeur_event("truncated")
         new_lines = [l for l in (state.get("message_log") or []) if l not in self._last_msgs]
         self._enchant_check(state, action_str, new_lines)
         reward += self._event_reward(state)

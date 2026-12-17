@@ -7,3 +7,4 @@
 stats.json
 workers.json
 __pycache__/
+.voyeur-state-v4.json

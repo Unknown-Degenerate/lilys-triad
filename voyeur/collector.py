@@ -1,67 +1,164 @@
 #!/usr/bin/env python3
-"""Read-only PPO telemetry from existing Docker containers."""
-import subprocess
-import re
+"""Incremental, read-only Docker telemetry for Voyeur."""
 import json
-import time
-import os
-import sys
 import math
+import os
+import re
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 KEYS = set("time_elapsed total_timesteps approx_kl clip_fraction clip_range entropy_loss explained_variance learning_rate loss n_updates policy_gradient_loss value_loss".split())
+ROW = re.compile(r"^\s*\|\s*(\w+)\s*\|\s*(\S+)\s*\|")
+BORDER = re.compile(r"^\s*[-+]{10,}\s*$")
+STAMP = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)\s+(.*)$")
+LEGACY_FLOOR = re.compile(r"\[Env [^\]]+\] new floor (\d+)\b")
+EVENT = re.compile(r"\[VOYEUR\] event=(\w+) worker=(\S+) depth=(\d+)\b")
 
-def parse(lines):
-    blocks = []
-    block = {}
-    for line in lines:
-        m = re.match(r'\s*\|\s*(\w+)\s*\|\s*(\S+)\s*\|', line)
-        if m and m[1] in KEYS:
-            if m[1] in block:
-                blocks.append(block)
-                block = {}
+def new_state(container_id):
+    return dict(container_id=container_id, cursor="", cursor_count=0,
+                pending={}, metrics={}, metrics_at=None, events=[],
+                progression=dict(deepest=None, deaths=0, death_depth_sum=0,
+                                 descents=0, wins=0, starts=0,
+                                 inferred_ends=0, truncations=0))
+
+def consume(state, records):
+    """Read timestamped records in order, including partial PPO tables."""
+    for stamp, line in records:
+        if stamp < state["cursor"]:
+            continue
+        row = ROW.match(line)
+        pending = state["pending"]
+        if row and row[1] in KEYS:
+            key = row[1]
+            if key in pending:
+                pending.clear()
             try:
-                value = float(m[2])
-                if math.isfinite(value):
-                    block[m[1]] = value
+                number = float(row[2])
+                pending[key] = number if math.isfinite(number) else None
             except ValueError:
-                pass
-        if re.match(r'^\s*-{10,}\s*$', line) and block:
-            blocks.append(block)
-            block = {}
-    if block:
-        blocks.append(block)
-    complete = [b for b in blocks if KEYS <= b.keys()]
-    return complete[-1] if complete else {}
+                pending[key] = None
+        elif BORDER.match(line) and pending:
+            if {"total_timesteps", "n_updates"} <= pending.keys() and pending["total_timesteps"] is not None:
+                state["metrics"] = dict(pending)
+                state["metrics_at"] = stamp
+            pending.clear()
 
-def collect(bot):
+        prog = state["progression"]
+        legacy = LEGACY_FLOOR.search(line)
+        event = EVENT.search(line)
+        if legacy or event:
+            depth = int(event[3] if event else legacy[1])
+            if depth > 0:
+                prog["deepest"] = max(prog["deepest"] or 0, depth)
+                if event:
+                    kind = event[1]
+                    if kind == "death":
+                        prog["deaths"] += 1
+                        prog["death_depth_sum"] += depth
+                    elif kind == "descent":
+                        prog["descents"] += 1
+                    elif kind == "victory":
+                        prog["wins"] += 1
+                    elif kind == "start":
+                        prog["starts"] += 1
+                    elif kind == "terminal_unknown":
+                        prog["inferred_ends"] += 1
+                    elif kind == "truncated":
+                        prog["truncations"] += 1
+        if any(tag in line for tag in ("[Env", "[Perf", "[VOYEUR]", "[PPO", "[Stat")):
+            state["events"] = (state["events"] + [line])[-60:]
+        if stamp == state["cursor"]:
+            state["cursor_count"] += 1
+        else:
+            state["cursor"] = stamp
+            state["cursor_count"] = 1
+
+def ingest(state, output):
+    """Docker --since can replay the boundary timestamp; skip its consumed rows."""
+    records = []
+    for line in output.splitlines():
+        m = STAMP.match(line)
+        if m:
+            # Docker emits RFC3339Nano. Normalize fractions for lexical ordering.
+            base, _, fraction = m[1][:-1].partition(".")
+            stamp = base + "." + fraction.ljust(9, "0") + "Z"
+            records.append((stamp, m[2]))
+    records.sort(key=lambda item: item[0])
+    cursor, skip = state["cursor"], state["cursor_count"]
+    unseen = []
+    for stamp, line in records:
+        if stamp < cursor:
+            continue
+        if stamp == cursor and skip:
+            skip -= 1
+            continue
+        unseen.append((stamp, line))
+    consume(state, unseen)
+
+def docker(*args):
+    p = subprocess.run(["docker", *args], stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, text=True, errors="replace", timeout=20)
+    if p.returncode:
+        raise RuntimeError(p.stdout.strip()[-300:])
+    return p.stdout
+
+def collect(bot, state):
     container = os.environ.get(bot.upper() + "_CONTAINER", "monster-" + bot)
+    error = None
     try:
         if not container:
             raise RuntimeError("Bot not configured")
-        p = subprocess.run(["docker", "logs", "--tail", "2500", container],
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                           text=True, errors="replace", timeout=12)
-        if p.returncode:
-            raise RuntimeError(p.stdout.strip()[-300:])
-        lines = p.stdout.splitlines()
-        metrics = parse(lines)
-        events = [l for l in lines if "[Env" in l or "[Perf" in l][-30:]
-        return dict(metrics=metrics, events=events, polled=time.time(),
-                    error=None if metrics else "No complete PPO table in log tail")
+        identity = docker("inspect", "-f", "{{.Id}} {{.State.StartedAt}}", container).strip().split()
+        if len(identity) != 2:
+            raise RuntimeError("Container identity unavailable")
+        cid, started = identity
+        if state.get("container_id") != cid:
+            state = new_state(cid)
+        if state.get("started") != started:
+            state["pending"] = {}
+            state["metrics"] = {}
+            state["metrics_at"] = None
+            state["started"] = started
+        args = ["logs", "--timestamps"]
+        if state["cursor"]:
+            args += ["--since", state["cursor"]]
+        else:
+            # Include retained history for depth records. No assumption that it is complete.
+            args += ["--tail", "10000"]
+        ingest(state, docker(*args, container))
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-        return dict(metrics={}, events=[], error=str(exc), polled=time.time())
+        error = str(exc)
+    prog = dict(state.get("progression", new_state("")["progression"]))
+    prog["mean_death_depth"] = (prog["death_depth_sum"] / prog["deaths"]
+                               if prog["deaths"] else None)
+    return state, dict(metrics=state.get("metrics", {}),
+                       metrics_at=state.get("metrics_at"),
+                       events=state.get("events", []), progression=prog,
+                       polled=time.time(), error=error)
+
+def write_json(path, data):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, allow_nan=False))
+    os.chmod(tmp, 0o644)
+    tmp.replace(path)
 
 def main():
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
+    saved = out / ".voyeur-state-v4.json"
+    try:
+        states = json.loads(saved.read_text())
+    except (OSError, ValueError):
+        states = {}
     while True:
         started = time.monotonic()
-        data = {bot: collect(bot) for bot in ("triad", "yuri")}
-        tmp = out / "stats.tmp"
-        tmp.write_text(json.dumps(data, allow_nan=False))
-        os.chmod(tmp, 0o644)
-        tmp.replace(out / "stats.json")
+        data = {}
+        for bot in ("triad", "yuri"):
+            states[bot], data[bot] = collect(bot, states.get(bot, new_state("")))
+        write_json(saved, states)
+        write_json(out / "stats.json", data)
         time.sleep(max(0, 45 - (time.monotonic() - started)))
 
 if __name__ == "__main__":
