@@ -1,0 +1,44 @@
+# Voyeur v3
+
+Optional read-only monitoring of existing Monster Lily training processes. This directory is identical in both repositories. No changes to the training entrypoint, Docker Compose, models or checkpoints are required.
+
+## Features
+
+Twitch-inspired selected-bot view and CCTV dual view, light/dark themes, purple-lens CCTV branding, bot-specific Twitch logs, combined CCTV logs, category colors, incidents, and PPO metrics with explanations.
+
+## Existing deployment
+
+From the repository root, run:
+
+    bash voyeur/install.sh /path/to/monster-training/voyeur-frames
+
+This copies only the web assets and backs up the previous index. Existing snapshot, telemetry and HTTP services can continue running. Refresh the browser. Do not start duplicate collectors against the same output directory.
+
+## New opt-in deployment
+
+Requires a Linux host, Python 3, Docker access and Python/Pillow with X11 capture support in each game container. No noVNC or websockify required. Use an output directory outside the Git checkout.
+
+    OUT="$HOME/monster-training/voyeur-frames"
+    bash voyeur/install.sh "$OUT"
+
+In separate terminals, using an account authorized to read Docker logs and execute the screenshot command:
+
+    nice -n 19 bash voyeur/voyeur-snapshot "$OUT"
+    nice -n 19 python3 voyeur/collector.py "$OUT"
+    python3 -m http.server 6080 --bind 127.0.0.1 --directory "$OUT"
+
+Open http://localhost:6080. For remote access use an SSH local port forward; never publish the dashboard or Docker socket publicly.
+
+Both collectors accept TRIAD_CONTAINER and YURI_CONTAINER environment variables (defaults monster-triad and monster-yuri); set an unused bot's variable to the empty string. The snapshot collector accepts TRIAD_DISPLAY and YURI_DISPLAY (default 99). For a different Docker Compose deployment, inspect actual container names and displays before starting. Pass the same container settings to both collectors. Use a dedicated output directory per deployment.
+
+The snapshot collector uses slots at 0 and 15 seconds and leaves the third slot idle, repeating every 45 seconds. Telemetry polls bounded log tails on its own 45-second cycle. The browser refreshes every 15 seconds. Monitoring adds a small amount of host and container load. Stop collectors with Ctrl+C independently of training.
+
+## Limitations
+
+This is the current v3 two-bot website: it displays one worker per bot, not the proposed six-camera delivery-server UI. Model-wide PPO statistics are not worker-specific. Dungeon depth, death statistics and global records remain unavailable until verified episode data exists. Incidents reflect only the retained log window. LIVE/CONNECTED denote recent telemetry rather than streaming video or a guarantee of training health. A retained frame can be stale.
+
+No screenshots, logs, credentials, runtime manifests or model artifacts should be committed. The public GitHub repositories receive only source files.
+
+## Review
+
+The website is sourced from the v3 update; the standalone packaging refreshes the worker manifest, allows container configuration, and keeps runtime writes separate. Review on a non-production environment before deployment. Syntax checks on the earlier UI release passed; this packaging has not been tested against a live server.

@@ -1,0 +1,9 @@
+*.jpg
+*.jpeg
+*.log
+*.pid
+*.tmp
+*.backup.*
+stats.json
+workers.json
+__pycache__/
