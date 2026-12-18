@@ -1,56 +1,70 @@
 #!/usr/bin/env bash
-# Independent snapshot capture; never starts/stops a game.
+# Read-only round-robin screenshots; one capture every 15 seconds.
 set -euo pipefail
 OUT=$(realpath -m "${1:?usage: voyeur-snapshot OUTPUT_DIRECTORY}")
 export TRIAD_CONTAINER="${TRIAD_CONTAINER-monster-triad}"
 export YURI_CONTAINER="${YURI_CONTAINER-monster-yuri}"
-export TRIAD_DISPLAY="${TRIAD_DISPLAY:-99}"
-export YURI_DISPLAY="${YURI_DISPLAY:-99}"
-[[ "$TRIAD_DISPLAY" =~ ^[0-9]+$ && "$YURI_DISPLAY" =~ ^[0-9]+$ ]] || { echo "Display must be numeric" >&2; exit 2; }
+export TRIAD_DISPLAYS="${TRIAD_DISPLAYS:-${TRIAD_DISPLAY:-99}}"
+export YURI_DISPLAYS="${YURI_DISPLAYS:-${YURI_DISPLAY:-99}}"
 mkdir -p "$OUT"
+bots=() containers=() displays=()
+for bot in triad yuri; do
+    upper=${bot^^}
+    cv=${upper}_CONTAINER
+    dv=${upper}_DISPLAYS
+    container=${!cv}
+    [[ -n "$container" ]] || continue
+    [[ "${!dv}" =~ ^(99|100|101)(,(99|100|101))*$ ]] || { echo "Expected comma-separated displays 99,100,101 for $bot" >&2; exit 2; }
+    IFS=, read -ra slots <<< "${!dv}"
+    declare -A seen=()
+    for display in "${slots[@]}"; do
+        [[ ${seen[$display]+yes} ]] && continue
+        seen[$display]=1
+        bots+=("$bot")
+        containers+=("$container")
+        displays+=("$display")
+    done
+    unset seen
+done
+(( ${#bots[@]} )) || { echo "No cameras configured" >&2; exit 2; }
+names=()
+for i in "${!bots[@]}"; do names+=("monster-${bots[i]}-${displays[i]}.jpg"); done
+manifest() {
+    python3 - "$OUT" "${names[@]}" <<'PY'
+import json, sys
+from pathlib import Path
+out = Path(sys.argv[1])
+workers = []
+for name in sys.argv[2:]:
+    path = out / name
+    workers.append(dict(file=name, captured_at=path.stat().st_mtime if path.is_file() else None))
+tmp = out / "workers.json.tmp"
+tmp.write_text(json.dumps(workers))
+tmp.replace(out / "workers.json")
+PY
+}
+manifest
 while true; do
     cycle_start=$SECONDS
-    for bot in triad yuri; do
+    for i in "${!bots[@]}"; do
         start=$SECONDS
-        if [[ "$bot" == triad ]]; then
-            container="$TRIAD_CONTAINER"
-            display="$TRIAD_DISPLAY"
-        else
-            container="$YURI_CONTAINER"
-            display="$YURI_DISPLAY"
-        fi
-        name="monster-$bot-$display"
-        if [[ -n "$container" ]]; then
-            if timeout 10s docker exec -e DISPLAY=":$display" "$container" python3 -c '
+        name="${names[i]}"
+        if timeout 10s docker exec -e DISPLAY=":${displays[i]}" "${containers[i]}" python3 -c '
 from PIL import ImageGrab
 import sys
 im = ImageGrab.grab()
 im.thumbnail((960, 540))
 im.convert("RGB").save(sys.stdout.buffer, format="JPEG", quality=75)
 ' > "$OUT/$name.tmp"; then
-                mv "$OUT/$name.tmp" "$OUT/$name.jpg"
-            else
-                rm -f "$OUT/$name.tmp"
-                echo "$(date -Is) Failed $name" >&2
-            fi
+            mv "$OUT/$name.tmp" "$OUT/$name"
+        else
+            rm -f "$OUT/$name.tmp"
+            echo "$(date -Is) Failed $name" >&2
         fi
+        manifest
         elapsed=$((SECONDS-start))
         if (( elapsed < 15 )); then sleep "$((15-elapsed))"; fi
     done
-    python3 - "$OUT" <<'PY'
-import json, os, sys
-from pathlib import Path
-out=Path(sys.argv[1])
-files=[]
-for bot in ("triad","yuri"):
-    display=os.environ[bot.upper()+"_DISPLAY"]
-    path=out/f"monster-{bot}-{display}.jpg"
-    if os.environ[bot.upper()+"_CONTAINER"] and path.is_file():
-        files.append(path.name)
-tmp=out/"workers.json.tmp"
-tmp.write_text(json.dumps(files))
-tmp.replace(out/"workers.json")
-PY
     elapsed=$((SECONDS-cycle_start))
     if (( elapsed < 45 )); then sleep "$((45-elapsed))"; fi
 done

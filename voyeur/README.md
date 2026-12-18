@@ -1,10 +1,10 @@
 # Voyeur v3
 
-Optional read-only monitoring of existing Monster Lily training processes. This directory is identical in both repositories. No changes to the training entrypoint, Docker Compose, models or checkpoints are required.
+Optional read-only monitoring of existing Monster Lily training processes. This directory is identical in both repositories. The monitoring tools run separately from training. The adapter emits structured event logs when updated code is launched.
 
 ## Features
 
-Twitch-inspired selected-bot view and CCTV dual view, light/dark themes, purple-lens CCTV branding, bot-specific Twitch logs, combined CCTV logs, category colors, incidents, and PPO metrics with explanations.
+Twitch-inspired selected-worker view and CCTV multi-camera view, light/dark themes, purple-lens CCTV branding, bot-specific Twitch logs, combined CCTV logs, category colors, incidents, and PPO metrics with explanations.
 
 ## Existing deployment
 
@@ -31,13 +31,13 @@ Open http://localhost:6080. For remote access use an SSH local port forward; nev
 
 Both collectors accept TRIAD_CONTAINER and YURI_CONTAINER environment variables (defaults monster-triad and monster-yuri); set an unused bot's variable to the empty string. The snapshot collector accepts TRIAD_DISPLAY and YURI_DISPLAY (default 99). For a different Docker Compose deployment, inspect actual container names and displays before starting. Pass the same container settings to both collectors. Use a dedicated output directory per deployment.
 
-The snapshot collector uses slots at 0 and 15 seconds and leaves the third slot idle, repeating every 45 seconds. Telemetry reads the retained tail once, then incrementally polls Docker logs every 45 seconds. Last completed PPO metrics and the log cursor persist across collector restarts in .voyeur-state-v4.json. Do not delete that file during a run. The browser refreshes every 15 seconds. Monitoring adds a small amount of host and container load. Stop collectors with Ctrl+C independently of training.
+Configure three workers with TRIAD_DISPLAYS=99,100,101 or YURI_DISPLAYS=99,100,101. The snapshot collector captures one configured worker every 15 seconds; each worker is revisited every 45 seconds with up to three cameras or every 90 seconds with six cameras. Telemetry reads the retained tail once, then incrementally polls Docker logs every 45 seconds. Last completed PPO metrics and the log cursor persist across collector restarts in .voyeur-state-v4.json. Do not delete that file during a run. The browser refreshes every 15 seconds. Monitoring adds a small amount of host and container load. Stop collectors with Ctrl+C independently of training.
 
 ## Limitations
 
-This is the current v3 two-bot website: it displays one worker per bot, not the proposed six-camera delivery-server UI. Model-wide PPO statistics are not worker-specific. Deepest confirmed depth can use existing `new floor` logs. The adapter emits `[VOYEUR] event=... worker=... depth=...` for new runs, confirmed descents, confirmed deaths and truncations (plus Triad victories). Inferred terminal screens are counted separately. Mean death depth uses the last confirmed high-water depth; it is not character level. Historical death depths are unavailable before structured logging is deployed. Counts cover observed logs for the current container ID, not an all-time complete database. Incidents reflect only the retained log window. LIVE/CONNECTED denote recent telemetry rather than streaming video or a guarantee of training health. A retained frame can be stale.
+The website supports three cameras per bot; Twitch chat is bot-wide, while CCTV presents all configured cameras. Model-wide PPO statistics are not worker-specific. Deepest confirmed depth can use existing `new floor` logs. The adapter emits `[VOYEUR] event=... worker=... depth=...` for new runs, confirmed descents, confirmed deaths and truncations (plus Triad victories). Inferred terminal screens are counted separately. Mean death depth uses the last confirmed high-water depth; it is not character level. Historical death depths are unavailable before structured logging is deployed. Counts cover observed logs for the current container ID, not an all-time complete database. Incidents reflect only the retained log window. LIVE/CONNECTED denote recent telemetry rather than streaming video or a guarantee of training health. A retained frame can be stale.
 
-No screenshots, logs, credentials, runtime manifests or model artifacts should be committed. The public GitHub repositories receive only source files.
+Only a reviewed documentation screenshot should be committed; never commit logs, credentials, runtime manifests or model artifacts. The public GitHub repositories receive only source files.
 
 ## Review
 
