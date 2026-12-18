@@ -1,8 +1,8 @@
 # Lily’s Triad
 
-**Testing branch.** Lily’s Triad learns by playing with itself as three different people. The strategist chooses a goal, the tactician picks a way to reach it, and the executor presses the keys. They share one character and one death screen.
+**Experimental build.** Lily’s Triad learns by playing with itself as three different people. The strategist chooses a goal, the tactician picks a way to reach it, and the executor presses the keys. They share one character and one death screen.
 
-The current experiment trains the executor on eight directions and wait. Its nine-action policy cannot explicitly descend or manage equipment. Keep it separate from the full-action trainer. The stable branch preserves the original Brogue CE diagnostic.
+The current experiment trains the executor on eight directions and wait. Its nine-action policy cannot explicitly descend or manage equipment. Keep it separate from the full-action trainer.
 
 ## Run a movement test
 
@@ -29,7 +29,7 @@ RESUME_FROM="$HOME/Downloads/triad-check/ppo" ./docker/motion.sh brogue 512
 ./docker/motion.sh rogue 512 /path/to/rogue-directory
 ```
 
-Use a multiple of 256 additional steps. The first Brogue import reads your trusted local `motion9.zip` and `motion9-normalize.pkl` through a read-only mount. Omit RESUME_FROM for a new run. A saved testing checkpoint takes precedence. Use a distinct VARIANT value for a mod or a different game build.
+Use a multiple of 256 additional steps. The first Brogue import reads your trusted local `motion9.zip` and `motion9-normalize.pkl` through a read-only mount. Omit RESUME_FROM for a new run. A saved checkpoint takes precedence. Use a distinct VARIANT value for a mod or a different game build.
 
 Each completed rollout stores policy, normalization and movement statistics together under `shared/models/motion9/<game>/<variant>/step-*`. Check disk space for long runs. Resume restores weights, optimizer and normalization and starts a new episode. The movement probe is excluded from training counts. The worker stops after 64 consecutive unconfirmed actions. A centred camera uses map scrolling to infer movement, so check the results against screenshots.
 

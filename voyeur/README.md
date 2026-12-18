@@ -6,7 +6,7 @@ Optional read-only monitoring of existing Monster Lily training processes. This 
 
 Twitch-inspired selected-worker view and CCTV multi-camera view, light/dark themes, purple-lens CCTV branding, bot-specific Twitch logs, combined CCTV logs, category colors, incidents, and PPO metrics with explanations.
 
-## Automatic startup (testing)
+## Automatic startup
 
 Run `./rebuild_bots.sh worker` (or `manager`, `flat`, `flat-nomem`) as usual. Either repository starts or reuses the same host-side Voyeur dashboard at http://127.0.0.1:6080 and registers its actual Compose container ID and 1–3 displays. Start the other bot in its own checkout to see both on the same page. Yuri's VNC port is 5900; Triad's is 5901, both bound to localhost. Voyeur itself does not use VNC. `VOYEUR=0` skips registering that trainer; `VOYEUR_PORT` overrides the shared HTTP port (set it before starting the first bot). An unavailable port or monitor error does not stop training.
 
