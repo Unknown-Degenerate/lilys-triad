@@ -6,7 +6,7 @@
 #   ./rebuild_bots.sh manager [worker.zip] stage 2: train a learned manager on a frozen worker
 #   ./rebuild_bots.sh flat                 baseline: one flat recurrent policy, no goals
 #   ./rebuild_bots.sh flat-nomem           baseline: flat, plain PPO (no LSTM)
-#   ./rebuild_bots.sh watch [model.zip]    play a trained model on screen (VNC on localhost:5900)
+#   ./rebuild_bots.sh watch [model.zip]    play a trained model on screen (VNC on localhost:5901)
 #   ./rebuild_bots.sh shell                bash inside the container
 #   ./rebuild_bots.sh test                 run the unit tests inside the container
 #   ./rebuild_bots.sh export               export the knowledge base to ./data/knowledge_export (+ .zip) for another model or bot
@@ -143,9 +143,9 @@ case "$MODE" in
 esac
 
 echo "=== Stopping running bots ==="
-# Stop only this checkout's old monitor before recreating its trainer.
+# Unregister only this checkout's bot before recreating its trainer.
 if command -v python3 >/dev/null 2>&1; then
-  python3 voyeur/launch.py stop || echo "Warning: could not stop previous Voyeur monitor." >&2
+  python3 voyeur/launch.py stop triad || echo "Warning: could not stop previous Voyeur monitor." >&2
 fi
 docker compose -f docker-compose.legacy.yml down --remove-orphans
 if [[ "${PRUNE:-0}" == "1" ]]; then
@@ -164,7 +164,7 @@ case "$MODE" in
   probe) exec docker compose -f docker-compose.legacy.yml run --rm trainer python -m roguebot.core.torch_env ;;
   export) exec docker compose -f docker-compose.legacy.yml run --rm trainer python tools/export_knowledge.py data/knowledge_export --images --zip ;;
   watch)
-    echo "=== Watching $MODEL (VNC viewer -> localhost:5900) ==="
+    echo "=== Watching $MODEL (VNC viewer -> localhost:5901) ==="
     exec docker compose -f docker-compose.legacy.yml run --rm --service-ports -e LOG_IMAGES=0 trainer bash -c \
       "x11vnc -display :99 -forever -nopw -bg >/dev/null 2>&1; python watch.py $MODEL $FLAGS" ;;
   *)

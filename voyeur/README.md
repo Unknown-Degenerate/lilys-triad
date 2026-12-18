@@ -8,9 +8,16 @@ Twitch-inspired selected-worker view and CCTV multi-camera view, light/dark them
 
 ## Automatic startup (testing)
 
-Run `./rebuild_bots.sh worker` (or `manager`, `flat`, `flat-nomem`) as usual. The launcher starts Voyeur after the Docker trainer, using the actual Compose container ID and `ENVS` displays (1–3). The browser URL is printed under Follow logs: Yuri uses http://127.0.0.1:6080 and Triad uses http://127.0.0.1:6081. The host needs Python 3 and Docker access. Set `VOYEUR=0` to skip monitoring or `VOYEUR_PORT=6088` to change its port. An unavailable port or other monitor error does not stop the trainer.
+Run `./rebuild_bots.sh worker` (or `manager`, `flat`, `flat-nomem`) as usual. Either repository starts or reuses the same host-side Voyeur dashboard at http://127.0.0.1:6080 and registers its actual Compose container ID and 1–3 displays. Start the other bot in its own checkout to see both on the same page. Yuri's VNC port is 5900; Triad's is 5901, both bound to localhost. Voyeur itself does not use VNC. `VOYEUR=0` skips registering that trainer; `VOYEUR_PORT` overrides the shared HTTP port (set it before starting the first bot). An unavailable port or monitor error does not stop training.
 
-The monitor starts detached, logs diagnostics in `logs/voyeur/`, and serves its own web files from `logs/voyeur/web/`. Routine HTTP access requests are not printed. The monitor exits when its trainer stops; a launcher rebuild stops the old monitor before recreating the trainer. To stop only the dashboard, run `python3 voyeur/launch.py stop` from the checkout. It does not stop Docker. Automatic startup is for the Monster Lily Compose training modes, not build/test/watch/shell/export/probe or Triad's separate movement-only `train` mode. For an existing standalone two-bot deployment use the manual instructions below.
+The shared state and diagnostics live in `~/.local/state/voyeur/` (or `$XDG_STATE_HOME/voyeur/`; override with `VOYEUR_STATE_DIR` for isolated deployments). No routine HTTP access messages are printed. Rebuilding or stopping one bot unregisters only that bot, without changing the other bot's capture clock. The dashboard remains idle if no trainers are registered. `python3 voyeur/launch.py stop` unregisters the current checkout; `python3 voyeur/launch.py stop-all` stops the shared dashboard without stopping any trainer. Automatic startup is for Monster Lily Compose training modes, not build/test/watch/shell/export/probe or Triad's separate movement-only `train` mode.
+
+To attach to two already-running three-worker trainers (no rebuild), from the parent directory containing both checkouts:
+
+    (cd yuri-a-matic && python3 voyeur/launch.py start yuri "$(docker compose ps -q trainer)" 3)
+    (cd lilys-triad && python3 voyeur/launch.py start triad "$(docker compose -f docker-compose.legacy.yml ps -q trainer)" 3)
+
+Stop any old manually launched HTTP server and collectors first. The launcher migrates its own previous per-checkout monitor without touching training. Old per-checkout telemetry files stay in place; the new shared collector initially replays the retained log tail.
 
 ## Existing deployment
 
@@ -18,7 +25,7 @@ From the repository root, run:
 
     bash voyeur/install.sh /path/to/monster-training/voyeur-frames
 
-This copies only the web assets and backs up the previous index. Existing snapshot, telemetry and HTTP services can continue running. Refresh the browser. Do not start duplicate collectors against the same output directory.
+This copies only the web assets and backs up the previous index. Existing snapshot, telemetry and HTTP services can continue running if only the UI changes. To change the capture cadence, stop and restart just the snapshot collector using the new code; no trainer restart is needed. Refresh the browser. Do not start duplicate collectors against the same output directory.
 
 ## New opt-in deployment
 
@@ -37,7 +44,7 @@ HTTP access logs go to a file alongside the output directory rather than the ter
 
 Both collectors accept TRIAD_CONTAINER and YURI_CONTAINER environment variables (defaults monster-triad and monster-yuri); set an unused bot's variable to the empty string. The snapshot collector accepts TRIAD_DISPLAY and YURI_DISPLAY (default 99). For a different Docker Compose deployment, inspect actual container names and displays before starting. Pass the same container settings to both collectors. Use a dedicated output directory per deployment.
 
-Configure three workers with TRIAD_DISPLAYS=99,100,101 or YURI_DISPLAYS=99,100,101. The snapshot collector captures one configured worker every 15 seconds; each worker is revisited every 45 seconds with up to three cameras or every 90 seconds with six cameras. Telemetry reads the retained tail once, then incrementally polls Docker logs every 45 seconds. Last completed PPO metrics and the log cursor persist across collector restarts in .voyeur-state-v4.json. Do not delete that file during a run. The browser refreshes every 15 seconds. Monitoring adds a small amount of host and container load. Stop collectors with Ctrl+C independently of training.
+Configure three workers with TRIAD_DISPLAYS=99,100,101 or YURI_DISPLAYS=99,100,101. Each bot has its own independent monotonic capture clock: one worker is captured every 45 seconds; with two or three workers, that bot captures the next worker every 15 seconds (30 or 45 seconds per camera, respectively). Adding another bot does not delay or reset the first bot's timer. Telemetry reads the retained tail once, then incrementally polls Docker logs every 45 seconds. Last completed PPO metrics and the log cursor persist across collector restarts in .voyeur-state-v4.json. Do not delete that file during a run. The browser refreshes every 15 seconds. Monitoring adds a small amount of host and container load. Stop collectors with Ctrl+C independently of training.
 
 ## Limitations
 
@@ -53,6 +60,6 @@ The website is sourced from the v3 update; the standalone packaging refreshes th
 
     python3 -m unittest discover -s voyeur -p 'test_*.py' -v
 
-The launcher tests use a fake Docker CLI and a local HTTP server; no real training or Docker daemon is needed.
+The launcher tests use a fake Docker CLI, a local HTTP server and two checkout directories. Scheduler tests verify the 45-second and 15-second modes, independent timer phases, and a slow or replaced bot not delaying the other. No real training or Docker daemon is needed.
 
 The adapter instrumentation is logging-only and takes effect when the updated bot code is launched. Do not restart an active training run to enable it. Updating only the website and collector is safe to do independently.

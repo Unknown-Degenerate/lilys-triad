@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from bot_config import read_bots
 
 KEYS = set("time_elapsed total_timesteps approx_kl clip_fraction clip_range entropy_loss explained_variance learning_rate loss n_updates policy_gradient_loss value_loss".split())
 ROW = re.compile(r"^\s*\|\s*(\w+)\s*\|\s*(\S+)\s*\|")
@@ -104,8 +105,9 @@ def docker(*args):
         raise RuntimeError(p.stdout.strip()[-300:])
     return p.stdout
 
-def collect(bot, state):
-    container = os.environ.get(bot.upper() + "_CONTAINER", "monster-" + bot)
+def collect(bot, state, container=None):
+    if container is None:
+        container = os.environ.get(bot.upper() + "_CONTAINER", "monster-" + bot)
     error = None
     try:
         if not container:
@@ -155,11 +157,18 @@ def main():
     while True:
         started = time.monotonic()
         data = {}
-        for bot in ("triad", "yuri"):
-            states[bot], data[bot] = collect(bot, states.get(bot, new_state("")))
+        bots = read_bots()
+        for bot, (container, _) in bots.items():
+            states[bot], data[bot] = collect(bot, states.get(bot, new_state("")), container)
         write_json(saved, states)
         write_json(out / "stats.json", data)
-        time.sleep(max(0, 45 - (time.monotonic() - started)))
+        # Wake immediately on a registration change instead of waiting 45 seconds.
+        deadline = started + 45
+        while time.monotonic() < deadline:
+            time.sleep(min(1, max(0, deadline - time.monotonic())))
+            if read_bots() != bots:
+                break
 
 if __name__ == "__main__":
     main()
+

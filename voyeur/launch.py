@@ -14,12 +14,18 @@ import sys
 import threading
 import time
 import uuid
+from contextlib import contextmanager
+from bot_config import BOTS, write_json
 
 SRC = Path(__file__).resolve().parent
-RUN = SRC.parent / "logs" / "voyeur"
+LEGACY = SRC.parent / "logs" / "voyeur"
+RUN = Path(os.environ.get("VOYEUR_STATE_DIR") or
+           Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "voyeur").expanduser().resolve()
 WEB = RUN / "web"
 STATE = RUN / "monitor.json"
-DEFAULT_PORTS = {"yuri": 6080, "triad": 6081}
+REGISTRY = RUN / "bots.json"
+DEFAULT_PORT = 6080
+OWNER = str(SRC.parent)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -36,9 +42,9 @@ def identity(pid):
         return None
 
 
-def active():
+def active(path=STATE):
     try:
-        state = json.loads(STATE.read_text())
+        state = json.loads(path.read_text())
         if isinstance(state["pid"], int) and state["pid"] > 1 and state["identity"] is not None and identity(state["pid"]) == state["identity"]:
             return state
     except (OSError, ValueError, KeyError, TypeError):
@@ -46,8 +52,8 @@ def active():
     return None
 
 
-def stop():
-    state = active()
+def stop_process(path):
+    state = active(path)
     if state is None:
         return
     try:
@@ -59,7 +65,7 @@ def stop():
         if identity(state["pid"]) != state["identity"]:
             return
         time.sleep(0.1)
-    raise RuntimeError("Previous Voyeur monitor did not stop; see " + str(RUN / "monitor.log"))
+    raise RuntimeError("Previous Voyeur monitor did not stop; see " + str(path.parent / "monitor.log"))
 
 
 def trainer_running(container):
@@ -98,8 +104,66 @@ def terminate_children(children):
         p.wait(timeout=2)
 
 
-def serve(bot, container, envs, port, token):
-    RUN.mkdir(parents=True, exist_ok=True)
+def stop_legacy():
+    """Migrate safely from the former per-checkout launcher."""
+    if LEGACY != RUN:
+        stop_process(LEGACY / "monitor.json")
+
+
+@contextmanager
+def registry_lock(nonblocking=False):
+    RUN.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (RUN / "registry.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0))
+        yield
+
+
+def registry():
+    try:
+        return json.loads(REGISTRY.read_text())
+    except FileNotFoundError:
+        return {}
+
+
+def stop(bot=None):
+    """Unregister only this checkout's bot; never stop any Docker container."""
+    stop_legacy()
+    with registry_lock():
+        rows = registry()
+        for key, row in list(rows.items()):
+            if row.get("owner") == OWNER and (bot is None or bot == key):
+                del rows[key]
+        write_json(REGISTRY, rows)
+
+
+def stop_all():
+    stop_legacy()
+    with registry_lock():
+        stop_process(STATE)
+        write_json(REGISTRY, {})
+
+
+def remove_exited_trainers():
+    # Docker can block briefly, so probe outside the lock. Do not remove a new
+    # registration if a rebuild happened while we were checking the old one.
+    old = registry()
+    ended = {bot for bot, row in old.items()
+             if trainer_running(row["container"]) is False}
+    if not ended:
+        return
+    try:
+        with registry_lock(nonblocking=True):
+            rows = registry()
+            for bot in ended:
+                if rows.get(bot) == old[bot]:
+                    del rows[bot]
+            write_json(REGISTRY, rows)
+    except BlockingIOError:
+        pass  # A client is attaching/detaching; retry on the next poll.
+
+
+def serve(port, token):
+    RUN.mkdir(mode=0o700, parents=True, exist_ok=True)
     WEB.mkdir(exist_ok=True)
     shutdown = threading.Event()
     children = []
@@ -111,21 +175,14 @@ def serve(bot, container, envs, port, token):
         signal.signal(signal.SIGTERM, lambda *_: shutdown.set())
         signal.signal(signal.SIGINT, lambda *_: shutdown.set())
         try:
-            if trainer_running(container) is not True:
-                raise RuntimeError("Trainer is not running")
             handler = functools.partial(QuietHandler, directory=str(WEB))
             server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
             subprocess.run(["bash", str(SRC / "install.sh"), str(WEB)], check=True)
-            # Old images are not evidence for the new run. Keep the collector's
-            # cursor/state, which is keyed by Docker container identity.
             for path in WEB.glob("monster-*.jpg"):
                 path.unlink()
             for filename in ("workers.json", "stats.json"):
                 (WEB / filename).unlink(missing_ok=True)
-            env = os.environ.copy()
-            env.update(TRIAD_CONTAINER="", YURI_CONTAINER="")
-            env[bot.upper() + "_CONTAINER"] = container
-            env[bot.upper() + "_DISPLAYS"] = ",".join(str(99 + i) for i in range(envs))
+            env = dict(os.environ, VOYEUR_REGISTRY=str(REGISTRY))
             for cmd, filename in [
                 (["bash", str(SRC / "voyeur-snapshot"), str(WEB)], "snapshot.log"),
                 ([sys.executable, str(SRC / "collector.py"), str(WEB)], "telemetry.log"),
@@ -137,22 +194,14 @@ def serve(bot, container, envs, port, token):
                     ))
             serving = threading.Thread(target=server.serve_forever, daemon=True)
             serving.start()
-            state = dict(pid=os.getpid(), identity=identity(os.getpid()),
-                         bot=bot, container=container, envs=envs, port=port, token=token)
-            tmp = STATE.with_suffix(".tmp")
-            tmp.write_text(json.dumps(state))
-            tmp.replace(STATE)
+            write_json(STATE, dict(pid=os.getpid(), identity=identity(os.getpid()),
+                                  port=port, token=token))
             state_written = True
-            failures = 0
             while not shutdown.wait(5):
                 if any(p.poll() is not None for p in children):
                     raise RuntimeError("Voyeur collector exited; see snapshot.log and telemetry.log")
-                running = trainer_running(container)
-                if running is False:
-                    break
-                failures = failures + 1 if running is None else 0
-                if failures >= 3:
-                    raise RuntimeError("Docker is unavailable")
+                remove_exited_trainers()
+                # Keep one idle dashboard available between independent rebuilds.
         finally:
             if serving is not None:
                 server.shutdown()
@@ -164,35 +213,49 @@ def serve(bot, container, envs, port, token):
                 STATE.unlink(missing_ok=True)
 
 
-def start(bot, container, envs, port):
+def start(bot, container, envs, port=None):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", container):
         raise ValueError("Expected one Docker container name or ID")
-    state = active()
-    if state is not None:
-        if all(state.get(k) == v for k, v in dict(bot=bot, container=container, envs=envs, port=port).items()):
-            print(f"http://127.0.0.1:{port}")
+    if trainer_running(container) is not True:
+        raise RuntimeError("Trainer is not running")
+    stop_legacy()
+    with registry_lock():
+        state = active()
+        if state is not None and port is not None and state["port"] != port:
+            raise RuntimeError(f"Shared Voyeur already uses port {state['port']}; use that port")
+        rows = registry()
+        previous = dict(rows)
+        rows[bot] = dict(container=container, displays=list(range(99, 99 + envs)), owner=OWNER)
+        write_json(REGISTRY, rows)
+        if state is not None:
+            print(f"http://127.0.0.1:{state['port']}")
             return
-        stop()
-    RUN.mkdir(parents=True, exist_ok=True)
-    token = uuid.uuid4().hex
-    with (RUN / "monitor.log").open("ab") as log:
-        p = subprocess.Popen(
-            [sys.executable, str(Path(__file__).resolve()), "serve", bot, container,
-             str(envs), str(port), token], stdin=subprocess.DEVNULL, stdout=log,
-            stderr=subprocess.STDOUT, start_new_session=True,
-        )
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:
-        s = active()
-        if s is not None and s.get("token") == token:
-            print(f"http://127.0.0.1:{port}")
-            return
-        if p.poll() is not None:
-            break
-        time.sleep(0.1)
-    if p.poll() is None:
-        p.terminate()
-    raise RuntimeError("Voyeur did not start; see " + str(RUN / "monitor.log"))
+        port = port or DEFAULT_PORT
+        token = uuid.uuid4().hex
+        with (RUN / "monitor.log").open("ab") as log:
+            p = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), "serve", str(port), token],
+                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            state = active()
+            if state is not None and state.get("token") == token:
+                print(f"http://127.0.0.1:{port}")
+                return
+            if p.poll() is not None:
+                break
+            time.sleep(0.1)
+        if p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait(timeout=2)
+        write_json(REGISTRY, previous)
+        raise RuntimeError("Voyeur did not start; see " + str(RUN / "monitor.log"))
 
 
 def port_number(value):
@@ -205,25 +268,31 @@ def port_number(value):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
-    sub.add_parser("stop", help="Stop only the monitor from this checkout")
-    for action in ("start", "serve"):
-        p = sub.add_parser(action)
-        p.add_argument("bot", choices=DEFAULT_PORTS)
-        p.add_argument("container")
-        p.add_argument("envs", type=int, choices=(1, 2, 3))
-        p.add_argument("port", type=port_number, nargs="?" if action == "start" else None)
-        if action == "serve":
-            p.add_argument("token")
+    p = sub.add_parser("stop", help="Unregister only this checkout's bot")
+    p.add_argument("bot", choices=BOTS, nargs="?")
+    sub.add_parser("stop-all", help="Stop shared Voyeur only, not Docker")
+    p = sub.add_parser("start")
+    p.add_argument("bot", choices=BOTS)
+    p.add_argument("container")
+    p.add_argument("envs", type=int, choices=(1, 2, 3))
+    p.add_argument("port", type=port_number, nargs="?")
+    p = sub.add_parser("serve")
+    p.add_argument("port", type=port_number)
+    p.add_argument("token")
     args = ap.parse_args()
     try:
         if args.command == "stop":
-            stop()
+            stop(args.bot)
+        elif args.command == "stop-all":
+            stop_all()
         elif args.command == "start":
-            port = args.port or port_number(os.environ.get("VOYEUR_PORT") or DEFAULT_PORTS[args.bot])
+            port = args.port
+            if port is None and os.environ.get("VOYEUR_PORT"):
+                port = port_number(os.environ["VOYEUR_PORT"])
             start(args.bot, args.container, args.envs, port)
         else:
-            serve(args.bot, args.container, args.envs, args.port, args.token)
-    except (OSError, RuntimeError, ValueError, argparse.ArgumentTypeError, subprocess.SubprocessError) as exc:
+            serve(args.port, args.token)
+    except (OSError, RuntimeError, ValueError, KeyError, argparse.ArgumentTypeError, subprocess.SubprocessError) as exc:
         print(f"Voyeur: {exc}", file=sys.stderr)
         return 1
     return 0
