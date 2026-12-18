@@ -6,6 +6,12 @@ Optional read-only monitoring of existing Monster Lily training processes. This 
 
 Twitch-inspired selected-worker view and CCTV multi-camera view, light/dark themes, purple-lens CCTV branding, bot-specific Twitch logs, combined CCTV logs, category colors, incidents, and PPO metrics with explanations.
 
+## Automatic startup (testing)
+
+Run `./rebuild_bots.sh worker` (or `manager`, `flat`, `flat-nomem`) as usual. The launcher starts Voyeur after the Docker trainer, using the actual Compose container ID and `ENVS` displays (1–3). The browser URL is printed under Follow logs: Yuri uses http://127.0.0.1:6080 and Triad uses http://127.0.0.1:6081. The host needs Python 3 and Docker access. Set `VOYEUR=0` to skip monitoring or `VOYEUR_PORT=6088` to change its port. An unavailable port or other monitor error does not stop the trainer.
+
+The monitor starts detached, logs diagnostics in `logs/voyeur/`, and serves its own web files from `logs/voyeur/web/`. Routine HTTP access requests are not printed. The monitor exits when its trainer stops; a launcher rebuild stops the old monitor before recreating the trainer. To stop only the dashboard, run `python3 voyeur/launch.py stop` from the checkout. It does not stop Docker. Automatic startup is for the Monster Lily Compose training modes, not build/test/watch/shell/export/probe or Triad's separate movement-only `train` mode. For an existing standalone two-bot deployment use the manual instructions below.
+
 ## Existing deployment
 
 From the repository root, run:
@@ -45,7 +51,8 @@ The website is sourced from the v3 update; the standalone packaging refreshes th
 
 ## Collector verification
 
-    cd voyeur
-    python3 -m unittest -v test_collector.py
+    python3 -m unittest discover -s voyeur -p 'test_*.py' -v
+
+The launcher tests use a fake Docker CLI and a local HTTP server; no real training or Docker daemon is needed.
 
 The adapter instrumentation is logging-only and takes effect when the updated bot code is launched. Do not restart an active training run to enable it. Updating only the website and collector is safe to do independently.

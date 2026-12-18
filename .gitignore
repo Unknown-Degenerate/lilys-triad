@@ -233,3 +233,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Managed Voyeur runtime (screenshots, telemetry, PID and logs)
+/logs/voyeur/
