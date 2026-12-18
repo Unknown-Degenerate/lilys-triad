@@ -25,9 +25,9 @@ In separate terminals, using an account authorized to read Docker logs and execu
 
     nice -n 19 bash voyeur/voyeur-snapshot "$OUT"
     nice -n 19 python3 voyeur/collector.py "$OUT"
-    python3 -m http.server 6080 --bind 127.0.0.1 --directory "$OUT"
+    python3 -m http.server 6080 --bind 127.0.0.1 --directory "$OUT" > "${OUT}.http.log" 2>&1
 
-Open http://localhost:6080. For remote access use an SSH local port forward; never publish the dashboard or Docker socket publicly.
+HTTP access logs go to a file alongside the output directory rather than the terminal. Open http://localhost:6080. For remote access use an SSH local port forward; never publish the dashboard or Docker socket publicly.
 
 Both collectors accept TRIAD_CONTAINER and YURI_CONTAINER environment variables (defaults monster-triad and monster-yuri); set an unused bot's variable to the empty string. The snapshot collector accepts TRIAD_DISPLAY and YURI_DISPLAY (default 99). For a different Docker Compose deployment, inspect actual container names and displays before starting. Pass the same container settings to both collectors. Use a dedicated output directory per deployment.
 
@@ -41,7 +41,7 @@ Only a reviewed documentation screenshot should be committed; never commit logs,
 
 ## Review
 
-The website is sourced from the v3 update; the standalone packaging refreshes the worker manifest, allows container configuration, and keeps runtime writes separate. Review on a non-production environment before deployment. Syntax checks on the earlier UI release passed; this packaging has not been tested against a live server.
+The website is sourced from the v3 update; the standalone packaging refreshes the worker manifest, allows container configuration, and keeps runtime writes separate. Review on a non-production environment before deployment. Collector regression tests passed; three-worker live smoke tests were reported successful on a local review machine. Delivery-server integration is still unverified.
 
 ## Collector verification
 
