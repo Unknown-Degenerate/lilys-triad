@@ -69,4 +69,4 @@ Voyeur is a read-only browser interface for observing Monster Lily workers. Use 
 
 The interface records confirmed dungeon progression, deaths, incidents and PPO statistics. It runs separately from the trainer and can be stopped without ending an experiment. Inspect the screenshots alongside the statistics; a high explained variance alone proves very little. See [setup instructions](voyeur/README.md).
 
-![Voyeur CCTV with three Lily’s Triad workers](voyeur/screenshot.webp)
+[![Voyeur dark CCTV overview with three workers from each bot](voyeur/screenshot.webp)](https://raw.githubusercontent.com/Unknown-Degenerate/lilys-triad/stable/voyeur/screenshot.webp)
