@@ -7,7 +7,7 @@ mkdir -p "$dest"
 if [[ -f "$dest/index.html" ]]; then
     cp "$dest/index.html" "$dest/index.html.backup.$(date +%s)"
 fi
-for f in voyeur-logo.svg voyeur-logo-dark.svg index.html; do
+for f in voyeur-logo.svg voyeur-logo-dark.svg research.js index.html; do
     install -m 644 "$src/web/$f" "$dest/$f.new"
     mv "$dest/$f.new" "$dest/$f"
 done

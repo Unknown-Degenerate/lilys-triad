@@ -103,7 +103,11 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(rows["monster-triad-99.jpg"], 30)
         self.eventually(lambda: len(json.loads(self.get("/stats.json"))) == 2)
         self.assertEqual(json.loads(self.get("/stats.json"))["triad"]["metrics"]["total_timesteps"], 768)
-        self.assertIn(b"Voyeur", self.get("/index.html"))
+        self.assertIn(b"Research", self.get("/index.html"))
+        self.assertIn(b"VoyeurResearch", self.get("/research.js"))
+        history=self.eventually(lambda: json.loads(self.get("/research.json"))["bots"].get("triad"))
+        self.assertEqual(history["runs"][0]["points"][0]["metrics"]["total_timesteps"],768)
+        self.assertTrue((self.run/"web"/".voyeur-state-v5.json").exists())
         # Expand Triad while Yuri is still running; same server now serves six slots.
         expanded = self.command("start", "triad", "fake-triad", "3", src=self.other)
         self.assertEqual(expanded.returncode, 0, expanded.stderr)
@@ -130,6 +134,19 @@ class LauncherTests(unittest.TestCase):
             self.assertIn("=== Follow logs ===", proc.stdout)
             self.assertEqual("Voyeur: " + self.url in proc.stdout, enabled)
             self.assertEqual(bot in json.loads((self.run / "bots.json").read_text()), enabled)
+
+    def test_reload_preserves_registry_and_history(self):
+        self.assertEqual(self.command("start","yuri","fake-yuri","1",str(self.port)).returncode,0)
+        before=self.eventually(lambda: json.loads(self.get("/research.json"))["bots"]["yuri"])
+        registry_before=json.loads((self.run/"bots.json").read_text())
+        pid_before=json.loads((self.run/"monitor.json").read_text())["pid"]
+        result=self.command("reload",src=self.other)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertNotEqual(json.loads((self.run/"monitor.json").read_text())["pid"],pid_before)
+        self.assertEqual(json.loads((self.run/"bots.json").read_text()),registry_before)
+        after=self.eventually(lambda: json.loads(self.get("/research.json"))["bots"]["yuri"])
+        self.assertEqual(after["runs"],before["runs"])
+        self.assertTrue(self.running.exists())
 
     def test_port_conflict_does_not_touch_training(self):
         with socket.socket() as blocked:

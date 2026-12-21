@@ -230,32 +230,50 @@ def start(bot, container, envs, port=None):
         if state is not None:
             print(f"http://127.0.0.1:{state['port']}")
             return
-        port = port or DEFAULT_PORT
-        token = uuid.uuid4().hex
-        with (RUN / "monitor.log").open("ab") as log:
-            p = subprocess.Popen(
-                [sys.executable, str(Path(__file__).resolve()), "serve", str(port), token],
-                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            state = active()
-            if state is not None and state.get("token") == token:
-                print(f"http://127.0.0.1:{port}")
-                return
-            if p.poll() is not None:
-                break
-            time.sleep(0.1)
-        if p.poll() is None:
-            p.terminate()
-            try:
-                p.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                p.kill()
-                p.wait(timeout=2)
-        write_json(REGISTRY, previous)
-        raise RuntimeError("Voyeur did not start; see " + str(RUN / "monitor.log"))
+        try:
+            spawn_monitor(port or DEFAULT_PORT)
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            write_json(REGISTRY, previous)
+            raise
+
+
+def spawn_monitor(port):
+    """Start the shared monitor while the caller owns the registry lock."""
+    token = uuid.uuid4().hex
+    with (RUN / "monitor.log").open("ab") as log:
+        p = subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "serve", str(port), token],
+            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        state = active()
+        if state is not None and state.get("token") == token:
+            print(f"http://127.0.0.1:{port}")
+            return
+        if p.poll() is not None:
+            break
+        time.sleep(0.1)
+    if p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait(timeout=2)
+    raise RuntimeError("Voyeur did not start; see " + str(RUN / "monitor.log"))
+
+
+def reload_monitor():
+    """Reload only the dashboard, preserving bot registrations and caches."""
+    with registry_lock():
+        state = active()
+        if state is None:
+            raise RuntimeError("No active shared Voyeur monitor; use start")
+        port = state["port"]
+        stop_process(STATE)
+        spawn_monitor(port)
 
 
 def port_number(value):
@@ -271,6 +289,7 @@ def main():
     p = sub.add_parser("stop", help="Unregister only this checkout's bot")
     p.add_argument("bot", choices=BOTS, nargs="?")
     sub.add_parser("stop-all", help="Stop shared Voyeur only, not Docker")
+    sub.add_parser("reload", help="Restart shared Voyeur, keeping registrations and caches")
     p = sub.add_parser("start")
     p.add_argument("bot", choices=BOTS)
     p.add_argument("container")
@@ -285,6 +304,8 @@ def main():
             stop(args.bot)
         elif args.command == "stop-all":
             stop_all()
+        elif args.command == "reload":
+            reload_monitor()
         elif args.command == "start":
             port = args.port
             if port is None and os.environ.get("VOYEUR_PORT"):
