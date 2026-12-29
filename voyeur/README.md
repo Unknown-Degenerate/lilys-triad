@@ -4,7 +4,7 @@ Optional read-only monitoring of existing Monster Lily training processes. This 
 
 ## Features
 
-Twitch-inspired selected-worker view and CCTV multi-camera view, light/dark themes, purple-lens CCTV branding, bot-specific Twitch logs, combined CCTV logs, category colors, incidents, and PPO metrics with explanations.
+Twitch-inspired selected-worker view and CCTV multi-camera view, light/dark themes, purple-lens CCTV branding, bot-specific Twitch logs, combined CCTV logs, category colors, incidents, and PPO metrics with explanations. The Research menu between Statistics and Config adds run-scoped training history without changing the default Watch view.
 
 ## Automatic startup
 
@@ -17,7 +17,7 @@ To attach to two already-running three-worker trainers (no rebuild), from the pa
     (cd yuri-a-matic && python3 voyeur/launch.py start yuri "$(docker compose ps -q trainer)" 3)
     (cd lilys-triad && python3 voyeur/launch.py start triad "$(docker compose -f docker-compose.legacy.yml ps -q trainer)" 3)
 
-Stop any old manually launched HTTP server and collectors first. The launcher migrates its own previous per-checkout monitor without touching training. Old per-checkout telemetry files stay in place; the new shared collector initially replays the retained log tail.
+Stop any old manually launched HTTP server and collectors first. The launcher migrates its own previous per-checkout monitor without touching training. Old per-checkout telemetry files stay in place; the new shared collector initially replays all Docker logs still retained for each container.
 
 ## Existing deployment
 
@@ -26,6 +26,12 @@ From the repository root, run:
     bash voyeur/install.sh /path/to/monster-training/voyeur-frames
 
 This copies only the web assets and backs up the previous index. Existing snapshot, telemetry and HTTP services can continue running if only the UI changes. To change the capture cadence, stop and restart just the snapshot collector using the new code; no trainer restart is needed. Refresh the browser. Do not start duplicate collectors against the same output directory.
+
+For a running shared monitor, after updating both checkouts, run from either updated checkout:
+
+    python3 voyeur/launch.py reload
+
+This reloads Voyeur only, preserving its port, registrations and local research cache. Neither Docker trainer is restarted. The first backfill can take several minutes; keep the monitor running and check telemetry.log if Docker cannot return its logs.
 
 ## New opt-in deployment
 
@@ -44,7 +50,13 @@ HTTP access logs go to a file alongside the output directory rather than the ter
 
 Both collectors accept TRIAD_CONTAINER and YURI_CONTAINER environment variables (defaults monster-triad and monster-yuri); set an unused bot's variable to the empty string. The snapshot collector accepts TRIAD_DISPLAY and YURI_DISPLAY (default 99). For a different Docker Compose deployment, inspect actual container names and displays before starting. Pass the same container settings to both collectors. Use a dedicated output directory per deployment.
 
-Configure three workers with TRIAD_DISPLAYS=99,100,101 or YURI_DISPLAYS=99,100,101. Each bot has its own independent monotonic capture clock: one worker is captured every 45 seconds; with two or three workers, that bot captures the next worker every 15 seconds (30 or 45 seconds per camera, respectively). Adding another bot does not delay or reset the first bot's timer. Telemetry reads the retained tail once, then incrementally polls Docker logs every 45 seconds. Last completed PPO metrics and the log cursor persist across collector restarts in .voyeur-state-v4.json. Do not delete that file during a run. The browser refreshes every 15 seconds. Monitoring adds a small amount of host and container load. Stop collectors with Ctrl+C independently of training.
+Configure three workers with TRIAD_DISPLAYS=99,100,101 or YURI_DISPLAYS=99,100,101. Each bot has its own independent monotonic capture clock: one worker is captured every 45 seconds; with two or three workers, that bot captures the next worker every 15 seconds (30 or 45 seconds per camera, respectively). Adding another bot does not delay or reset the first bot's timer. Telemetry reads all retained timestamped Docker logs once for each container, then polls incrementally every 45 seconds using the last timestamp and boundary row count. Completed PPO tables (valid total_timesteps and n_updates), including episode reward, episode length and FPS, and structured/legacy gameplay markers are stored in .voyeur-state-v5.json. The old .voyeur-state-v4.json is left untouched. Do not delete the v5 cache during a run. A failed initial Docker log read is retried without advancing the cursor. The browser refreshes every 15 seconds. Monitoring adds a small amount of host and container load. Stop collectors with Ctrl+C independently of training.
+
+## Research dashboard
+
+Research fetches research.json only when opened. Select a retained run for each bot, hide either bot, compare samples by total timesteps or wall-clock time, or export selected PPO tables as CSV. Each graph shows its latest available value and valid sample count; missing metrics are gaps, not zeros. The six graphs cover episode reward, episode length, explained variance, policy entropy, FPS and approximate KL. The outcome table distinguishes structured events from legacy floor markers, inferred terminal screens and stair-search timeouts; these sources can overlap and must not be added.
+
+The first import spools the available Docker log output to a temporary file rather than reading the entire log into RAM. The private v5 cache is written atomically after each polling cycle and preserves earlier container sessions. Each history segment records observed timestamps; container changes, known container start boundaries and decreasing timestep counters separate segments. These are observed log segments, not verified model/checkpoint identities. Reconnecting to a cached container resumes its cursor. Docker rotation or deleted containers can make older history unavailable; v4 only held the latest metrics, not a recoverable time series. Keep cache files out of Git and retain backups if long-term history is important.
 
 ## Limitations
 
