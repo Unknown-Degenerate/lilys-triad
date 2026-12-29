@@ -83,13 +83,18 @@ def test_640_replay_hud_and_player(tmp_path, monkeypatch):
 
 
 def test_smoke_requires_valid_map_and_real_input():
+    import json
     from types import SimpleNamespace
+
+    from gymnasium.spaces import Discrete
     from tools.worker_smoke import check
 
     raw = SimpleNamespace(controller=SimpleNamespace(xtest_count=0))
     low = SimpleNamespace()
 
     class Simulated:
+        action_space = Discrete(20)
+
         def reset(self):
             self.i = 0
             low.last_state = dict(screen_type="GAMEPLAY", ui=dict(valid=True, hp=1))
@@ -116,4 +121,7 @@ def test_smoke_requires_valid_map_and_real_input():
     game.send = 0
     assert not check(game, low, raw, steps=32)["passed"]
     game.send = 1
-    assert check(game, low, raw, steps=32)["passed"]
+    report = json.loads(json.dumps(check(game, low, raw, steps=32)))
+    assert report["passed"]
+    assert type(report["actions"]) is int
+    assert report["actions"] == 20

@@ -85,6 +85,7 @@ def check(env, low, raw, model=None, steps=256):
     return dict(
         passed=passed,
         decisions=steps,
+        actions=int(env.action_space.n),
         readable=readable,
         distinct_maps=len(seen),
         xtest=xtest,
@@ -132,7 +133,6 @@ def main():
         report.update(
             display=size,
             game_sha256=hashlib.sha256(Path(raw.game_path).read_bytes()).hexdigest(),
-            actions=env.action_space.n,
             source="worker" if model else "scripted",
             worker_sha256=hashlib.sha256(args.worker.read_bytes()).hexdigest()
             if args.worker
