@@ -6,13 +6,12 @@
 
 mode: "new"     start from the best existing model when there is one, else a fresh network
       "adapt"   fine-tune the existing model (retrain rule, 1st trigger), focus = the monster that kills
-      "scratch" a fresh network even if a model exists (retrain rule, 2nd trigger); the old file is kept as .bak
+      "scratch" a fresh network even if a model exists (retrain rule, 2nd trigger); the previous pair is kept under previous/
 """
 import os
-import shutil
-import time
 
-from .models import RECURRENT, find_tier, tier_path, write_meta
+from .models import find_tier, tier_path
+from roguebot.core.checkpoints import restore_pair, save_pair, training_callback
 
 
 def build_tier_env(spec):
@@ -55,26 +54,8 @@ def build_model(tier, env, tb):
                         gae_lambda=0.95, ent_coef=0.01, policy_kwargs=kw, tensorboard_log=tb, verbose=1)
 
 
-def load_or_build(tier, env, path, mode, tb, log=print):
-    if mode != "scratch" and path and os.path.exists(path):
-        try:
-            if RECURRENT[tier]:
-                from sb3_contrib import RecurrentPPO as Algo
-            else:
-                from stable_baselines3 import PPO as Algo
-            model = Algo.load(path, env=env, device="cpu", tensorboard_log=tb)
-            log(f"[Trainer] {tier}: continuing from {path} ({mode})")
-            if mode == "adapt":
-                model.ent_coef = max(float(model.ent_coef), 0.03)     # explore more while adapting
-            return model
-        except Exception as exc:                                     # spaces changed (new game version / mod)
-            log(f"[Trainer] {tier}: cannot reuse {path} ({exc}); new network")
-    return build_model(tier, env, tb)
-
-
 def train_tier(spec, steps, n_envs=1, vec_env=None, mode="new", log=print):
     """Train and save. spec as in build_tier_env (+ models_root). Returns the saved path."""
-    from stable_baselines3.common.callbacks import CheckpointCallback
     from stable_baselines3.common.vec_env import VecNormalize
     from roguebot.games.profiles import load_profile
     game, variant, tier = load_profile(spec["game"])["name"], spec.get("variant", "base"), spec["tier"]
@@ -82,17 +63,25 @@ def train_tier(spec, steps, n_envs=1, vec_env=None, mode="new", log=print):
     out = tier_path(game, variant, tier, root)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     start, how = find_tier(game, variant, tier, root)
-    if mode == "scratch" and os.path.exists(out):
-        shutil.copyfile(out, out + f".{int(time.time())}.bak")
-    env = vec_env or _local_vec(spec, n_envs)
-    env = VecNormalize(env, norm_obs=False, norm_reward=True, gamma=0.995)
+    if mode == "scratch":
+        start, how = None, None
+    elif spec.get("resume"):
+        start, how = spec["resume"], "explicit"
+    env = vec_env if vec_env is not None else _local_vec(spec, n_envs)
     tb = os.path.join(os.path.dirname(out), "tensorboard")
-    model = load_or_build(tier, env, start, mode, tb, log)
-    ck = CheckpointCallback(save_freq=max(1, 20000 // max(1, env.num_envs)), save_path=os.path.dirname(out),
-                            name_prefix=f"{tier}_ckpt")
-    log(f"[Trainer] {game}/{variant} {tier}: {steps} steps on {env.num_envs} games, mode={mode}, start={how or 'fresh'}")
-    initial_steps = model.num_timesteps
+    metadata = dict(tier=tier, game=game, variant=variant, mode=mode, focus=spec.get("focus"))
     try:
+        if start:
+            model, env = restore_pair(start, env, tier, tb, game=game)
+            if mode == "adapt":
+                model.ent_coef = max(float(model.ent_coef), 0.03)
+        else:
+            env = VecNormalize(env, norm_obs=False, norm_reward=True, gamma=0.995)
+            model = build_model(tier, env, tb)
+        initial_steps = model.num_timesteps
+        ck = training_callback(os.path.dirname(out), tier + "_ckpt", 20000 // env.num_envs, **metadata)
+        log(f"[Trainer] {game}/{variant} {tier}: {steps} steps on {env.num_envs} games, "
+            f"mode={mode}, start={how or 'fresh'} at {initial_steps}")
         try:
             model.learn(total_timesteps=int(steps), callback=[ck], reset_num_timesteps=(mode == "scratch" or not start))
         except KeyboardInterrupt:
@@ -101,12 +90,7 @@ def train_tier(spec, steps, n_envs=1, vec_env=None, mode="new", log=print):
             log("[Trainer] interrupted after gameplay; saving")
         if model.num_timesteps <= initial_steps:
             raise RuntimeError("No training steps collected. Keeping existing checkpoints.")
-        tmp = out + ".saving.zip"
-        model.save(tmp)
-        os.replace(tmp, out)
-        env.save(os.path.splitext(out)[0] + "_vecnormalize.pkl")
-        write_meta(out, algo="RecurrentPPO" if RECURRENT[tier] else "PPO", tier=tier, game=game, variant=variant,
-                   mode=mode, focus=spec.get("focus"), steps=int(model.num_timesteps - initial_steps))
+        save_pair(out, model, env, steps=int(model.num_timesteps - initial_steps), **metadata)
     finally:
         env.close()
     return out

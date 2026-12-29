@@ -13,6 +13,8 @@ import numpy as np
 from roguebot.compat import spaces
 
 from roguebot.core import features as F
+from roguebot.adapters.worker_telemetry import WorkerTelemetry
+from roguebot.adapters.dry_nurse import configured_nurse
 from roguebot.core.monsters import MonsterBook
 
 from roguebot.core.hierarchy import N_GOALS   # noqa: E402
@@ -33,6 +35,8 @@ class MonsterLilyGymWrapper(gym.Env):
             "map": spaces.Box(0.0, 1.0, (F.N_PLANES, F.MAP_H, F.MAP_W), np.float32),
             "vec": spaces.Box(-1.0, 1.0, (self.vec_size,), np.float32),
         })
+        self.telemetry = WorkerTelemetry()
+        self.nurse_mode, self.nurse = configured_nurse()
         self.last_state = {}
         self._grid = []
         self._prev_action = -1
@@ -112,12 +116,33 @@ class MonsterLilyGymWrapper(gym.Env):
         super().reset(seed=seed)
         self._grid, self._prev_action = [], -1
         state = self.env.reset()
+        if self.nurse:
+            self.nurse.reset()
+        self.env._nurse_check = None
+        self.telemetry.publish(self.env, state)
         return self._obs(state), {}
 
     def step(self, action):
+        if self.telemetry.profile is None:
+            return self._step(action)
+        return self.telemetry.timed(self._step, action)
+
+    def _step(self, action):
         action = int(action)
         state, reward, done, info = self.env.step(action)
+        if self.nurse:
+            key = getattr(self.env, "_last_action", action)
+            check = self.env._nurse_check = self.nurse.step(self.last_state, key, state)
+            if check:
+                info["dry_nurse"] = check
+                print(f"[Dry Nurse {self.nurse_mode}] {check}", flush=True)
+                if not done and self.nurse_mode == "reset" and check["flags"] & 8:
+                    done = self.env.truncated = True
+                    self.env._terminal_record = dict(outcome="dry_nurse", truncated=True, dry_nurse=check)
+                    info.update(self.env._terminal_record)
+                    self.env._voyeur_event("truncated")
         self._prev_action = action
         truncated = bool(done and info.get("truncated"))
         terminated = bool(done and not truncated)
+        self.telemetry.publish(self.env, state, action, float(reward), done, truncated)
         return self._obs(state), float(reward), terminated, truncated, info

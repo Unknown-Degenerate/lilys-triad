@@ -1,13 +1,15 @@
 """OCR backends for the fallback path (text the exact glyph reader cannot decode).
 
-  OCR_BACKEND=auto       (default) EasyOCR on the GPU when torch+CUDA+easyocr are present,
+  OCR_BACKEND=tesserocr  (default) persistent in-process CPU recognition
+  OCR_BACKEND=auto       EasyOCR on the GPU when torch+CUDA+easyocr are present,
                          otherwise Tesseract
   OCR_BACKEND=easyocr    EasyOCR, GPU if available else its CPU mode
   OCR_BACKEND=tesseract  always Tesseract (CPU; Tesseract has no GPU support at all)
 
-Whatever the backend, results are memoised on the pixel content of the crop, so an
-unchanged HUD region is never read twice.
+Whatever the backend, results are memoised on the pixel content of the crop, so a
+recently used unchanged HUD region reuses its result.
 """
+from collections import OrderedDict
 import hashlib
 import os
 import time
@@ -19,12 +21,40 @@ OCR_TIMEOUT = 6
 
 
 def _prep(roi_bgr, scale):
-    gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY)
+    gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY) if roi_bgr.ndim == 3 else roi_bgr
     scaled = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     _, thresh = cv2.threshold(scaled, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     if cv2.mean(thresh)[0] > 127:
         thresh = cv2.bitwise_not(thresh)
     return thresh
+
+
+class ResidentOCR:
+    """One English Tesseract engine per worker, reused across regions."""
+    name = "tesserocr (resident CPU)"
+
+    def __init__(self):
+        from pathlib import Path
+        from tesserocr import PyTessBaseAPI
+        paths = [Path(os.environ["TESSDATA_PREFIX"])] if os.getenv("TESSDATA_PREFIX") else []
+        paths += sorted(Path("/usr/share/tesseract-ocr").glob("*/tessdata"), reverse=True)
+        directory = next((p for p in paths if (p / "eng.traineddata").is_file()), None)
+        self.api = PyTessBaseAPI(lang="eng", **({"path": str(directory)} if directory else {}))
+        self.api.SetVariable("classify_enable_learning", "0")
+
+    def read(self, roi_bgr, psm=6, scale=2):
+        pixels = _prep(roi_bgr, scale) if roi_bgr.ndim == 3 else roi_bgr
+        pixels = np.ascontiguousarray(pixels, dtype=np.uint8)
+        h, w = pixels.shape
+        raw = pixels.tobytes()
+        try:
+            self.api.SetPageSegMode(int(psm))
+            self.api.SetImageBytes(raw, w, h, 1, w)
+            if not self.api.Recognize(timeout=1000 * OCR_TIMEOUT):
+                raise RuntimeError("recognition timed out")
+            return self.api.GetUTF8Text().strip()
+        finally:
+            self.api.Clear()
 
 
 class TesseractOCR:
@@ -37,7 +67,7 @@ class TesseractOCR:
     def read(self, roi_bgr, psm=6, scale=2):
         try:
             return self._pt.image_to_string(
-                _prep(roi_bgr, scale), config=f"--oem 3 --psm {psm}", timeout=OCR_TIMEOUT
+                (_prep(roi_bgr, scale) if roi_bgr.ndim == 3 else roi_bgr), config=f"--oem 3 --psm {psm}", timeout=OCR_TIMEOUT
             ).strip()
         except Exception as exc:
             print(f"[OCR Error] {exc}")
@@ -58,7 +88,7 @@ class EasyOCRBackend:
 
     def read(self, roi_bgr, psm=6, scale=2):
         try:
-            gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY)
+            gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY) if roi_bgr.ndim == 3 else roi_bgr
             if cv2.mean(gray)[0] > 127:                      # light background -> dark text
                 gray = cv2.bitwise_not(gray)
             gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
@@ -91,34 +121,40 @@ class EasyOCRBackend:
 class CachedOCR:
     def __init__(self, backend, max_entries=1024):
         self.backend, self.name = backend, backend.name
-        self._memo, self._max = {}, max_entries
+        self._memo, self._max = OrderedDict(), max_entries
         self.calls = self.hits = 0
         self.seconds = 0.0
 
     def read(self, roi_bgr, psm=6, scale=2):
-        key = (hashlib.md5(np.ascontiguousarray(roi_bgr).tobytes()).digest(), roi_bgr.shape, psm, scale)
+        key = (hashlib.blake2b(np.ascontiguousarray(roi_bgr), digest_size=16).digest(), roi_bgr.dtype.str, roi_bgr.shape, psm, scale)
         if key in self._memo:
             self.hits += 1
+            self._memo.move_to_end(key)
             return self._memo[key]
         self.calls += 1
-        t0 = time.time()
-        text = self.backend.read(roi_bgr, psm, scale)
-        self.seconds += time.time() - t0
+        t0 = time.perf_counter()
+        try:
+            text = self.backend.read(roi_bgr, psm, scale)
+        except RuntimeError as exc:
+            print(f"[OCR] {exc}", flush=True)
+            return ""  # failed attempts must not poison the cache
+        finally:
+            self.seconds += time.perf_counter() - t0
         if len(self._memo) >= self._max:
-            self._memo.clear()
+            self._memo.popitem(last=False)
         self._memo[key] = text
         return text
 
 
-_shared = None
+_shared = _shared_pid = None
 
 
 def get_ocr():
     """One backend per process (each SubprocVecEnv worker loads its own)."""
-    global _shared
-    if _shared is not None:
+    global _shared, _shared_pid
+    if _shared is not None and _shared_pid == os.getpid():
         return _shared
-    pref = os.environ.get("OCR_BACKEND", "auto").lower()
+    pref = os.environ.get("OCR_BACKEND", "tesserocr").lower()
     backend, why = None, ""
     if pref in ("auto", "easyocr"):
         try:
@@ -129,8 +165,14 @@ def get_ocr():
         except Exception as exc:
             why = f"EasyOCR unavailable ({exc.__class__.__name__}: {exc})"
             backend = None
+    if backend is None and pref != "tesseract":
+        try:
+            backend = ResidentOCR()
+        except (ImportError, OSError, RuntimeError) as exc:
+            why = f"resident OCR unavailable ({exc})"
     if backend is None:
         backend = TesseractOCR()
+    _shared_pid = os.getpid()
     _shared = CachedOCR(backend)
     print(f"[OCR] backend: {_shared.name}" + (f"  ({why})" if why else ""), flush=True)
     return _shared

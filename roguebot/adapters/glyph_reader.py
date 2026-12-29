@@ -52,11 +52,30 @@ def game_rect(frame):
 def normalise(frame):
     """Any 16:9 game picture -> 1920x1080 (the grid maths assumes 10x12 glyphs at 3x)."""
     h, w = frame.shape[:2]
+    if (w, h) == (640, 360):
+        return cv2.resize(frame, (1920, 1080), interpolation=cv2.INTER_NEAREST)
     if (w, h) != (1920, 1080):
         x0, y0, x1, y1 = game_rect(frame)
         frame = frame[y0:y1, x0:x1]
         frame = cv2.resize(frame, (1920, 1080), interpolation=cv2.INTER_NEAREST)
     return frame
+
+
+def _load_cells():
+    if os.getenv("ML_NATIVE_CELLS", "1") == "0":
+        return None
+    import ctypes as ct
+    try:
+        func = ct.CDLL(os.path.join(HERE, "_cells.so")).ml_cells
+    except (OSError, AttributeError):
+        return None
+    func.argtypes = [ct.c_void_p, ct.c_size_t, ct.c_size_t, ct.c_int,
+                     ct.c_void_p, ct.c_void_p, ct.c_void_p]
+    func.restype = None
+    return func
+
+
+_native_cells = _load_cells()
 
 
 def cell_masks(frame, col0, row0, cols, rows, dx=0, dy=0):
@@ -72,6 +91,16 @@ def cell_masks(frame, col0, row0, cols, rows, dx=0, dy=0):
         pad[:sub.shape[0], :sub.shape[1]] = sub
         sub = pad
     small = sub[1::3, 1::3]                                   # centre of each 3x3 block
+    if (_native_cells is not None and small.dtype == np.uint8
+            and (LH, LW) == (12, 10) and rows > 0 and cols > 0
+            and small.shape == (rows * LH, cols * LW, 3)):
+        logical = np.ascontiguousarray(small)
+        masks = np.empty((rows, cols, LH, LW), np.bool_)
+        fg = np.empty((rows, cols, 3), np.uint8)
+        bg = np.empty_like(fg)
+        _native_cells(logical.ctypes.data, rows, cols, BG_DIFF,
+                      masks.ctypes.data, fg.ctypes.data, bg.ctypes.data)
+        return masks, fg, bg
     cells = small.reshape(rows, LH, cols, LW, 3).transpose(0, 2, 1, 3, 4).astype(np.int16)
     corners = np.stack([cells[:, :, 0, 0], cells[:, :, 0, -1],
                         cells[:, :, -1, 0], cells[:, :, -1, -1]], axis=2)

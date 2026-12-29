@@ -2,6 +2,7 @@ mss
 opencv-python-headless
 numpy
 pytesseract
+tesserocr==2.13.0; sys_platform == "linux"
 pillow
 python-xlib; sys_platform == "linux"
 pywinpty; sys_platform == "win32"

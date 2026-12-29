@@ -1,5 +1,4 @@
 import sys
-from pathlib import Path
 import pytest
 from roguebot.games.base import DEAD, MENU, PLAYING, Frame, GameAdapter, GameStartupError
 from roguebot.games.env import RogueEnv, make_game_env
@@ -74,9 +73,9 @@ def test_failed_training_preserves_checkpoint(tmp_path, monkeypatch):
     for name in ("stable_baselines3", "stable_baselines3.common",
                  "stable_baselines3.common.callbacks", "stable_baselines3.common.vec_env"):
         monkeypatch.setitem(sys.modules, name, ModuleType(name))
-    sys.modules["stable_baselines3.common.callbacks"].CheckpointCallback = Mock()
     sys.modules["stable_baselines3.common.vec_env"].VecNormalize = Mock(return_value=env)
-    monkeypatch.setattr(trainer, "load_or_build", Mock(return_value=model))
+    monkeypatch.setattr(trainer, "restore_pair", Mock(return_value=(model, env)))
+    monkeypatch.setattr(trainer, "training_callback", Mock())
     spec = dict(game="adom", tier="executor", models_root=str(tmp_path))
     with pytest.raises(GameStartupError):
         trainer.train_tier(spec, 50, vec_env=Mock(num_envs=1))

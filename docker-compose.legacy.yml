@@ -8,6 +8,19 @@ services:
       - "127.0.0.1:5901:5900"
     environment:
       - DISPLAY=:99
+      - RESUME_FROM=${RESUME_FROM:-}
+      - ML_SCREEN_SIZE=${ML_SCREEN_SIZE:-1920x1080}
+      - SDL_RENDER_VSYNC=${SDL_RENDER_VSYNC:-0}
+      - vblank_mode=${vblank_mode:-0}
+      - SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-dummy}
+      - ML_INPUT=${ML_INPUT:-xtest}
+      - ML_KEY_HOLD_MS=${ML_KEY_HOLD_MS:-60}
+      - ML_NATIVE_CELLS=${ML_NATIVE_CELLS:-1}
+      - OCR_BACKEND=${OCR_BACKEND:-tesserocr}
+      - ML_STATE_FEED=${ML_STATE_FEED:-0}
+      - ML_CPU_PROFILE=${ML_CPU_PROFILE:-0}
+      - ML_DRY_NURSE=${ML_DRY_NURSE:-off}
+      - ML_END_FRAMES=${ML_END_FRAMES:-}
       - PYTHONUNBUFFERED=1
       - GAME_PATH=/app/game/MonsterLily/monsterlily
       - LOG_IMAGES=${LOG_IMAGES:-1}   # set LOG_IMAGES=0 to stop writing debug images into logs/

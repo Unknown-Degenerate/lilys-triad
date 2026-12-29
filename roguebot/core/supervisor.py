@@ -119,6 +119,12 @@ class Supervisor:
                 if key[1] > best[1]:
                     self._sound("levelup")
                 best = (max(key[0], best[0]), max(key[1], best[1]), key[2], key[3])
+            if term or trunc:
+                outcome = info.get("outcome") or ("death" if term else "time_limit")
+                break
+            # The low-level reset intervention owns loop handling when explicitly selected.
+            if getattr(getattr(env, "unwrapped", env), "nurse_mode", None) == "reset":
+                continue
             sig = (f.player, len(f.passable), f.hp) if f is not None else info.get("status")
             sig = str((sig, info.get("changed")))
             instr = self.guard.step(sig, int(action), improved)
@@ -127,9 +133,6 @@ class Supervisor:
                 outcome = "loop_restart"
                 break
             self.agent.instruct(instr)
-            if term or trunc:
-                outcome = info.get("outcome") or ("death" if term else "time_limit")
-                break
         self.stats["best_depth"] = max(self.stats["best_depth"], best[0] or 0)
         self.log(f"[Supervisor] episode {self.stats['episodes'] + 1}: {outcome} after {steps} steps, depth {best[0]}")
         return outcome

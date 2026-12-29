@@ -11,13 +11,19 @@ class Controller:
         self.target_pid = target_pid
         self.window_name = window_name
         self.window_id = None
-        # Fast path: cache the window, focus it once, send each key as ONE chained xdotool
-        # call (keydown, sleep, keyup) instead of ~5 separate processes. FAST_INPUT=0 disables.
+        # Prefer a persistent XTEST connection. Retain the chained xdotool fallback.
+        self._x = self._window = self._connection = None
+        self._warned = False
+        self.xtest_count = 0
+        self._hold = float(os.getenv("ML_KEY_HOLD_MS", "60")) / 1000
+        if not 0.001 <= self._hold <= 1:
+            raise ValueError("ML_KEY_HOLD_MS must be between 1 and 1000")
         self.fast = os.environ.get("FAST_INPUT", "1") != "0"
         self._win_checked = 0.0
         self._focused = False
 
     def set_target_pid(self, pid):
+        self._close_x()
         self.target_pid = int(pid) if pid else None
         self.window_id = None
         self._focused = False
@@ -36,7 +42,7 @@ class Controller:
         searches = []
         if self.target_pid:
             searches.append(["xdotool", "search", "--onlyvisible", "--pid", str(self.target_pid)])
-        if self.window_name:
+        if self.window_name and (not self.target_pid or self.window_name != "MonsterLily"):
             searches.append(["xdotool", "search", "--onlyvisible", "--name", self.window_name])
 
         for command in searches:
@@ -51,6 +57,98 @@ class Controller:
                 continue
         self.window_id = None
         return None
+
+    def _close_x(self):
+        if self._x is not None:
+            try:
+                self._x.close()
+            except Exception:
+                pass
+        self._x = self._window = None
+        self._connection = None
+
+    def _send_xtest(self, key, delay):
+        """Return None only before any XTEST event, when the backend is unavailable."""
+        if not self.target_pid:
+            return None
+        owner = (os.getpid(), self.display, self.target_pid)
+        sent = []
+        attempted = False
+        try:
+            from Xlib import X, XK, Xatom, display
+            from Xlib.ext import xtest
+            if self._connection != owner:
+                self._close_x()
+                self._x = display.Display(self.display)
+                if not self._x.has_extension("XTEST"):
+                    self._close_x()
+                    return None
+                self._connection = owner
+                self._pid_atom = self._x.intern_atom("_NET_WM_PID")
+                self._clients = self._x.intern_atom("_NET_CLIENT_LIST")
+            client = self._x
+
+            def matches(w):
+                prop = w.get_full_property(self._pid_atom, Xatom.CARDINAL)
+                return (prop is not None and len(prop.value) > 0
+                        and int(prop.value[0]) == self.target_pid
+                        and w.get_attributes().map_state == X.IsViewable)
+
+            if self._window is None or not matches(self._window):
+                self._window = None
+                root = client.screen().root
+                prop = root.get_full_property(self._clients, Xatom.WINDOW)
+                candidates = ([client.create_resource_object("window", int(i)) for i in prop.value]
+                              if prop else root.query_tree().children)
+                self._window = next((w for w in reversed(candidates) if matches(w)), None)
+            if self._window is None:
+                return False
+            parts = key.split("+") if len(key) > 1 else [key]
+            name = parts[-1]
+            symbol = ord(name) if len(name) == 1 else XK.string_to_keysym(name)
+            options = [(i, code) for code, i in client.keysym_to_keycodes(symbol)
+                       if i in (0, 1)] if symbol else []
+            if not options:
+                return None
+            level, code = min(options)
+            aliases = {"ctrl": "Control_L", "shift": "Shift_L", "alt": "Alt_L"}
+            mods = [aliases.get(v.lower(), v) for v in parts[:-1]]
+            if level and "Shift_L" not in mods:
+                mods.append("Shift_L")
+            codes = [client.keysym_to_keycode(XK.string_to_keysym(v)) for v in mods] + [code]
+            if not all(codes):
+                return None
+            if client.get_input_focus().focus != self._window:
+                self._window.set_input_focus(X.RevertToParent, X.CurrentTime)
+                if client.get_input_focus().focus != self._window:
+                    return False
+            try:
+                for k in codes:
+                    attempted = True
+                    xtest.fake_input(client, X.KeyPress, k)
+                    sent.append(k)
+                client.flush()
+                time.sleep(self._hold)
+            finally:
+                for k in reversed(sent):
+                    xtest.fake_input(client, X.KeyRelease, k)
+                client.sync()
+            self.xtest_count += 1
+            time.sleep(delay)
+            return True
+        except (ImportError, OSError) as exc:
+            self._close_x()
+            if not self._warned:
+                print(f"[Controller {self.display}] XTEST unavailable ({exc})", flush=True)
+                self._warned = True
+            return False if attempted else None
+        except Exception as exc:
+            # A destroyed window or a dropped connection must never cause key replay.
+            self._close_x()
+            if not self._warned:
+                print(f"[Controller {self.display}] XTEST stopped ({exc})", flush=True)
+                self._warned = True
+            return False
 
     def _send_key_fast(self, key, delay):
         now = time.time()
@@ -79,6 +177,10 @@ class Controller:
         """Activate the Monster Lily window, then send a real key press."""
         if delay is None:
             delay = float(os.environ.get("KEY_DELAY", "0.01"))     # was a fixed 0.05 on top of the key hold
+        if self.fast and self.window_name == "MonsterLily" and os.getenv("ML_INPUT", "xtest") == "xtest":
+            ok = self._send_xtest(key, delay)
+            if ok is not None:
+                return ok
         if self.fast:
             ok = self._send_key_fast(key, delay)
             if ok:

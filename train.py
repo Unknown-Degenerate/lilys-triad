@@ -11,7 +11,7 @@ loaders know what to open.
 """
 import argparse
 import faulthandler
-import json
+from pathlib import Path
 import os
 import signal
 import sys
@@ -29,11 +29,12 @@ if __name__ == "__main__":                       # not in the worker processes, 
     ensure_torch_works()                         # picks thread/kernel settings that do not hang, before torch loads
 
 from stable_baselines3 import PPO
-from stable_baselines3.common.callbacks import BaseCallback, CheckpointCallback
+from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import SubprocVecEnv, VecNormalize
 
 from gym_wrapper import MonsterLilyGymWrapper
+from roguebot.core.checkpoints import restore_pair, save_pair, training_callback
 from roguebot.adapters.discovery import DiscoveryManager
 from roguebot.adapters.monster_lily_env import MonsterLilyEnv
 from roguebot.core.hierarchy import GoalWorkerEnv, ManagerEnv, load_worker
@@ -147,37 +148,53 @@ def train(args):
     faulthandler.register(signal.SIGUSR1, all_threads=True)
     faulthandler.dump_traceback_later(int(os.environ.get("STALL_DUMP_S", "90")), repeat=True)
     phase.set(f"starting {n_envs} game workers")
-    env = SubprocVecEnv([make_env(i, args.stage, args.worker) for i in range(n_envs)])
-    # Rewards span -200 .. +50 and a few small shaping terms: normalise them for the critic.
-    env = VecNormalize(env, norm_obs=False, norm_reward=True, gamma=0.995)
-
-    phase.set("torch self-test")
-    if os.environ.get("TORCH_THREADS"):
-        import torch
-        torch.set_num_threads(int(os.environ["TORCH_THREADS"]))
-    torch_selftest()
-    phase.set("building the model")
-    model, algo = build_model(args.stage, env, not args.no_memory, "./tensorboard/")
-    name = {"worker": "worker", "flat": "flat", "manager": "manager"}[args.stage]
-    os.makedirs("models", exist_ok=True)
-    json.dump({"algo": algo, "stage": args.stage}, open(f"models/{name}_final.json", "w"))
-    checkpoint = CheckpointCallback(save_freq=max(1, 30000 // n_envs), save_path="./models/",
-                                    name_prefix=f"{name}", save_vecnormalize=True)
-    print(f"[Training] stage={args.stage} algo={algo} envs={n_envs}", flush=True)
-    phase.set("first reset: launching the games and verifying settings (1-4 min; see the [Env] lines)")
+    raw = SubprocVecEnv([make_env(i, args.stage, args.worker) for i in range(n_envs)])
     try:
-        model.learn(total_timesteps=args.steps, callback=[checkpoint, PhaseCallback(phase)])
-    except KeyboardInterrupt:
-        print("[Training] Interrupted. Saving final model...")
+        phase.set("torch self-test")
+        if os.environ.get("TORCH_THREADS"):
+            import torch
+            torch.set_num_threads(int(os.environ["TORCH_THREADS"]))
+        torch_selftest()
+        phase.set("building the model")
+        train_policy(args, raw, phase)
     finally:
-        model.save(f"models/{name}_final")
-        env.save(f"models/{name}_final_vecnormalize.pkl")
-        env.close()
+        faulthandler.cancel_dump_traceback_later()
+        raw.close()
+
+
+def train_policy(args, raw, phase, tb="./tensorboard/"):
+    stage = args.stage
+    output = Path("models")
+    if args.resume:
+        model, env = restore_pair(args.resume, raw, stage, tb)
+        output /= "resumed"
+        if Path(args.resume).resolve().parent == output.resolve():
+            output /= "next"
+    else:
+        env = VecNormalize(raw, norm_obs=False, norm_reward=True, gamma=0.995)
+        model, _ = build_model(stage, env, not args.no_memory, tb)
+    initial = model.num_timesteps
+    checkpoint = training_callback(output, stage, 30000 // raw.num_envs, stage=stage)
+    print(f"[Training] stage={stage} algo={type(model).__name__} envs={raw.num_envs} "
+          f"start={initial} output={output}", flush=True)
+    phase.set("first reset: launching the games and verifying settings")
+    try:
+        model.learn(total_timesteps=args.steps, callback=[checkpoint, PhaseCallback(phase)],
+                    reset_num_timesteps=not args.resume)
+    except KeyboardInterrupt:
+        if model.num_timesteps <= initial:
+            raise
+        print("[Training] Interrupted after progress. Saving model...")
+    if model.num_timesteps <= initial:
+        raise RuntimeError("No steps collected. Existing checkpoints preserved.")
+    save_pair(output / f"{stage}_final.zip", model, env, stage=stage)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", choices=["worker", "manager", "flat"], default="worker")
+    ap.add_argument("--resume", default=os.getenv("RESUME_FROM") or None,
+                    help="trusted policy .zip with its matching VecNormalize file. --steps adds steps")
     ap.add_argument("--worker", help="trained worker .zip (required for --stage manager)")
     ap.add_argument("--envs", type=int, default=3, help="parallel games (needs that many Xvfb displays)")
     ap.add_argument("--steps", type=int, default=1_000_000)

@@ -19,6 +19,7 @@ as tiers are trained. Training goes bottom-up (executor -> tactician -> strategi
     StrategistEnv   one step = one strategy, run by the frozen tactician + executor
     HierarchicalAgent   play time: any mix of trained models and heuristics, plus the loop-guard instructions
 """
+from collections import Counter
 import os
 import random
 from enum import IntEnum
@@ -545,6 +546,7 @@ class _Runner:
         sh.begin(tactic, f, target)
         total, n, reached, term, trunc, info = 0.0, 0, False, False, False, {}
         budget = budget or TACT_BUDGET[Tactic(tactic)]
+        counts = Counter()
         while n < budget:
             if self.exe.trained:
                 ctx = context_vec(strategy, tactic, target, n / budget, f.player if f else None)
@@ -552,6 +554,7 @@ class _Runner:
             else:
                 a = self.h_exec.act(tactic, target, f, self.low.action_names)
             self.obs, r, term, trunc, info = self.low.step(a)
+            counts.update(info.get("input_counts", {}))
             total += r
             n += 1
             f = self.low.facts()
@@ -561,7 +564,7 @@ class _Runner:
                 break
         if Tactic(tactic) == Tactic.PICK_UP and f is not None:
             self.mem.forget("items", f.player)
-        return total, reached, n, term, trunc, info
+        return total, reached, n, term, trunc, dict(info, input_counts=dict(counts))
 
     def tactic_for(self, strategy, prev_tactic):
         f = self.low.facts()
@@ -646,13 +649,15 @@ class StrategistEnv(gym.Env):
     def step(self, strategy):
         s = Strategy(int(strategy))
         total, steps, term, trunc, info, tactic, ok = 0.0, 0, False, False, {}, None, False
+        counts = Counter()
         while steps < STRAT_BUDGET[s]:
             tactic = self.run.tactic_for(s, tactic)
             r, ok, n, term, trunc, info = self.run.run_tactic(s, tactic)
+            counts.update(info.get("input_counts", {}))
             total += r
             steps += n
             f = self.run.low.facts()
             if term or trunc or self.h.interrupt(f, s, self._danger(f)) or self.h.done(f, s, self.run.mem):
                 break
         self.last, self.last_ok = s, ok
-        return self._obs(), float(total), term, trunc, dict(info, strategy=int(s), low_steps=steps)
+        return self._obs(), float(total), term, trunc, dict(info, strategy=int(s), low_steps=steps, input_counts=dict(counts))

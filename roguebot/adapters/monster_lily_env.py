@@ -1,9 +1,10 @@
+from .action_audit import audit_step
+from .episode_end import resolve as resolve_episode_end
 import subprocess
 import time
 import os
 import re
 import shutil
-import sys
 from .examine_reader import clean_lines
 from roguebot.core import features as F
 from roguebot.core.monsters import MonsterBook
@@ -102,6 +103,8 @@ class MonsterLilyEnv:
         self.enchants = EnchantTracker()            # reward for a new best total of +x enchantment owned
         self._pending_enchant_reward = 0.0
         self._enchant_dirty = False
+        self._inventory_snapshot = None
+        self._inventory_changed_at = -999
         self._enchant_scan_step = -999
         self.enchant_scan_gap = int(os.environ.get("ENCHANT_SCAN_MIN_STEPS", "5"))
         self._last_screen_type = "GAMEPLAY"
@@ -262,7 +265,7 @@ class MonsterLilyEnv:
 
         time.sleep(3)
         if not IS_WINDOWS:                              # force full screen on X11 (the options file asks for it too)
-            for args in (["wmctrl", "-r", "MonsterLily", "-e", "0,0,0,1920,1080"],
+            for args in (["wmctrl", "-r", "MonsterLily", "-e", "0,0,0," + env.get("ML_SCREEN_SIZE", "1920x1080").replace("x", ",")],
                          ["wmctrl", "-r", "MonsterLily", "-b", "add,fullscreen"]):
                 try:
                     subprocess.run(args, env=env, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -303,6 +306,7 @@ class MonsterLilyEnv:
         # Reset the capture cache so a previous episode's frame cannot be reused.
         self.parser.last_frame_hash = None
         self.parser.last_state = None
+        self.parser._settled_frame = None
         # The first reset also verifies/sets the in-game settings (and may restart the game).
         max_wait = 90 if self.settings_verified else 240
         start_time = time.time()
@@ -480,8 +484,11 @@ class MonsterLilyEnv:
         self.enchants.reset()
         self._pending_enchant_reward = 0.0
         self._enchant_dirty = False
+        self._inventory_snapshot = None
+        self._inventory_changed_at = -999
         self._enchant_scan_step = -999
         self._reset_progress_trackers()
+        self._note_stairs(state, initial=True)
         self._voyeur_terminal_logged = False
         self._voyeur_event("start")
         self._last_msgs = []
@@ -492,7 +499,23 @@ class MonsterLilyEnv:
 
         return state
 
+    def _note_stairs(self, state, initial=False):
+        # Count the reset frame without paying the exploration bonus twice.
+        if self.best_floor != 1 or self.stairs_listed or self.stairs_seen_floor:
+            return
+        legend = (state.get("enemy_legend") or {}).values()
+        self.stairs_listed = any("descent" in str(n).lower() for n in legend)
+        if initial or self.steps >= self.stairs_deadline:
+            self.stairs_listed |= any(self._base_glyph(c) == ">" for row in state.get("map") or [] for c in row)
+
+    def _stairs_timeout(self, state):
+        if self.stairs_deadline <= 0 or self.best_floor != 1:
+            return False
+        self._note_stairs(state)
+        return self.steps >= self.stairs_deadline and not (self.stairs_seen_floor or self.stairs_listed)
+
     def _reset_progress_trackers(self):
+        self.stairs_listed = False
         self.best_floor = 1
         self._floor_pending = None
         self._new_floor_trackers()
@@ -606,7 +629,12 @@ class MonsterLilyEnv:
             elif self.stairs_locked and self.crystals > before and not self.crystal_rewarded:
                 self.crystal_rewarded = True                            # one per floor: dropping and re-picking pays nothing
                 self._pending_bonus += self.r_crystal
+        if tab == "Items":
+            self._inventory_snapshot = tuple(dict(i) for i in items)
         gain = self.enchants.observe(tab, items)
+        if getattr(self.enchants, "tabs", None) and self.enchants.ready():
+            self._enchant_dirty = False
+            self._enchant_scan_step = self.steps
         if gain > 0:
             self._pending_enchant_reward += gain
             print(f"[Env {os.environ.get('DISPLAY', ':99')}] enchant record: total value "
@@ -620,43 +648,84 @@ class MonsterLilyEnv:
         """
         reader = self._inv_reader()
         if self._last_screen_type != "INVENTORY":
-            self.controller.send_key("i", delay=0.1)
+            if not self.controller.send_key("i", delay=0.1):
+                return None
         peeked = False
+        previous = None
         for attempt in range(8):
-            state, frame, ok = self._wait_frame(lambda s, f: reader.read_list(f) is not None, tries=8)
-            lst = reader.read_list(frame) if ok else None
+            lst = None
+
+            def visible_list(state, frame):
+                nonlocal lst
+                current = reader.read_list(frame)
+                if not current or current.get("tab") in (None, previous):
+                    return False
+                lst = current
+                return True
+
+            self._wait_frame(visible_list, tries=8)
             if lst is None:
                 return None
-            if lst["tab"] in ("Items", None):
+            previous = lst["tab"]
+            if previous == "Items":
                 self.inv_count = len(lst["items"])
-                self._note_tab("Items", lst["items"])
-                if not peeked and "Equip" not in self.enchants.tabs:
-                    peeked = True
-                    self.controller.send_key("Tab", delay=0.1)        # peek at Equip, then cycle back
-                    self._wait_frame(lambda s, f: (reader.read_list(f) or {}).get("tab") not in ("Items", None), tries=6)
-                    continue
-                return lst
-            self._note_tab(lst["tab"], lst["items"])
-            self.controller.send_key("Tab", delay=0.1)            # [tab/+] cycles Items | Equip | Brands
+                if "Items" in self.enchants.tabs and self.enchants.tabs["Items"] != lst["items"]:
+                    self._inventory_changed()
+                if "Items" not in self.enchants.tabs:
+                    self._note_tab("Items", lst["items"])
+                if peeked or "Equip" in self.enchants.tabs:
+                    return lst
+                peeked = True
+            elif previous == "Equip":
+                if previous in self.enchants.tabs and self.enchants.tabs[previous] != lst["items"]:
+                    self._inventory_changed()
+                self._note_tab(previous, lst["items"])
+            # Consume the first changed tab in the next iteration exactly once.
+            if not self.controller.send_key("Tab", delay=0.1):
+                return None
         return None
 
+    def _inventory_changed(self):
+        """Forget both tabs together. Never combine pre- and post-equip totals."""
+        if getattr(self, "enchants", None) is not None:
+            self.enchants.invalidate()
+        getattr(self, "_item_cache", {}).clear()
+        self._enchant_dirty = True
+        self._inventory_changed_at = getattr(self, "steps", 0)
+        self._inventory_snapshot = None
+
+    def _known_empty(self, kinds):
+        # A valid prior scan can rule out an action without opening any menu.
+        # Positive actions must confirm current letters in the visible list.
+        return (self._last_screen_type == "GAMEPLAY" and not self._enchant_dirty
+                and self._inventory_snapshot is not None
+                and not any(item["kind"] in kinds for item in self._inventory_snapshot))
+
     def _scan_enchantments(self):
-        """Open the inventory just to refresh the enchantment record, then close it."""
         self._enchant_scan_step = self.steps
-        self._enchant_dirty = False
-        self.enchants.invalidate()
-        self._open_inventory()
-        self._finish_inventory()
+        try:
+            self._open_inventory()
+        finally:
+            self._finish_inventory()
+        # A failed or half-read scan stays dirty until both tabs are known.
+        self._enchant_dirty = not self.enchants.ready()
 
     def _enchant_check(self, state, action_str, new_lines):
-        """Re-read the inventory when it may have gained or improved an item."""
-        if state.get("screen_type") != "GAMEPLAY":
+        # Inventory mutations during a cooldown must survive until the next scan.
+        lines = " ".join(new_lines)
+        enchanted = any(self.enchants.is_enchant_message(line) for line in new_lines)
+        picked = action_str == "PICKUP" and not re.search(
+            r"nothing (?:here|to pick)|inventory full|cannot pick|can't pick", lines, re.I)
+        changed = re.search(r"\b(?:you (?:pick(?:ed)? up|equip|unequip|drop|receive)|"
+                            r"was stolen|is destroyed|breaks apart|scroll of enchant)\b", lines, re.I)
+        if picked or enchanted or changed:
+            self._inventory_changed()
+        if state.get("screen_type") != "GAMEPLAY" or not self._enchant_dirty:
             return
-        enchanted_now = any(self.enchants.is_enchant_message(l) for l in new_lines)
-        picked_up = action_str == "PICKUP" and bool(new_lines)
-        if not (enchanted_now or picked_up or self._enchant_dirty):
+        # Allow the next requested inventory macro to satisfy the same scan.
+        if self.steps <= self._inventory_changed_at:
             return
-        if not enchanted_now and self.steps - self._enchant_scan_step < self.enchant_scan_gap:
+        if self.steps - self._enchant_scan_step < self.enchant_scan_gap:
             return
         self._scan_enchantments()
 
@@ -671,8 +740,14 @@ class MonsterLilyEnv:
         if item["name"] in self._item_cache and not refresh:
             return self._item_cache[item["name"]]
         self.controller.send_key(item["key"], delay=0.1)
-        state, frame, ok = self._wait_frame(lambda s, f: reader.read_detail(f) is not None, tries=6)
-        detail = reader.read_detail(frame) if ok else None
+        detail = None
+
+        def visible_detail(state, frame):
+            nonlocal detail
+            detail = reader.read_detail(frame)
+            return detail is not None
+
+        self._wait_frame(visible_detail, tries=6)
         if detail:
             self._item_cache[item["name"]] = detail
             self.controller.send_key("Escape", delay=0.1)           # close the detail, keep the list
@@ -694,6 +769,8 @@ class MonsterLilyEnv:
         self._last_screen_type = state.get("screen_type", "GAMEPLAY")
 
     def _equip_best(self):
+        if self._known_empty(("weapon", "armor")):
+            return False
         disp = os.environ.get("DISPLAY", ":99")
         lst = self._open_inventory()
         if not lst:
@@ -718,14 +795,14 @@ class MonsterLilyEnv:
             time.sleep(0.2)
             self.controller.send_key("u", delay=0.1)
             self.equipped_score[item["kind"]] = score
-            self._item_cache.clear()                  # letters and equipped state have changed
-            self.enchants.invalidate()                # the Items/Equip split changed
-            self._enchant_dirty = True
+            self._inventory_changed()
             done = True
         self._finish_inventory()
         return done
 
     def _drop_worst_armor(self):
+        if self._known_empty(("armor",)):
+            return False
         disp = os.environ.get("DISPLAY", ":99")
         lst = self._open_inventory()
         if not lst:
@@ -745,9 +822,7 @@ class MonsterLilyEnv:
             time.sleep(0.2)
             self.controller.send_key("d", delay=0.1)
             time.sleep(0.2)
-            self._item_cache.pop(item["name"], None)
-            self.enchants.invalidate()
-            self._enchant_dirty = True
+            self._inventory_changed()
             done = True
         self._finish_inventory()                      # answers "Offer your X to the God of Pantsu?" if shown
         return done
@@ -780,8 +855,7 @@ class MonsterLilyEnv:
                 self.controller.send_key("u", delay=0.1)
                 time.sleep(0.3)
                 print(f"[Env {disp}] used {item['name']} ({detail['hotkeys']['u']})", flush=True)
-                self.enchants.invalidate()            # an enchant scroll changes an item's name
-                self._enchant_dirty = True
+                self._inventory_changed()
                 done = True
                 # An item that needs a target (identify, enchant...) leaves a list open: record it
                 state, frame = self.parser.process_frame()
@@ -833,7 +907,7 @@ class MonsterLilyEnv:
             return False
         self.controller.send_key("Return", delay=0.1)
         print(f"[Env {disp}] threw {name}", flush=True)
-        self.enchants.invalidate()
+        self._inventory_changed()
         return True
 
     def _offer_if_ready(self, state, frame):
@@ -889,6 +963,8 @@ class MonsterLilyEnv:
                     except Exception:
                         pass
             yes = self._prompt_yes(state)
+            if yes and state.get("prompt_kind") in ("use_crystal", "altar_offer", "collect_items"):
+                self._inventory_changed()
             keys = self.PROMPT_KEYS_YES if yes else self.PROMPT_KEYS
             self.controller.send_key(keys[attempts % len(keys)], delay=0.1)
             time.sleep(0.15)
@@ -1064,7 +1140,11 @@ class MonsterLilyEnv:
         t0 = time.time()
         time.sleep(min_wait)
         while time.time() - t0 < max_wait:
-            if before_sig is None or self.parser.frame_signature() != before_sig:
+            if before_sig is None:
+                return
+            frame = self.parser.capture()
+            if self.parser._signature(frame) != before_sig:
+                self.parser._settled_frame = frame
                 return
             time.sleep(0.03)
 
@@ -1108,14 +1188,17 @@ class MonsterLilyEnv:
                 break
             self.controller.send_key("Escape", delay=0.1)
 
+    @audit_step
     def step(self, action_idx):
         step_start_time = time.time()
         self.steps += 1
         action_str = self.action_map.get(action_idx, "WAIT")
+        self._terminal_record = None
         self._last_action = action_str
         prev_map = self.prev_map
         before_sig = self.parser.last_frame_hash
 
+        self.controller._requested = True
         t0 = time.time()
         # Boomer controls: vi keys move the character (h left, j down, k up, l right; y u b n diagonals).
         # They are also hotkeys in menus and prompts (h = Help, y / n = Yes / No), so movement is only sent in
@@ -1151,6 +1234,7 @@ class MonsterLilyEnv:
             if self._last_screen_type == "GAMEPLAY":
                 self._throw()
         t1 = time.time()
+        self.controller._requested = False
 
         if action_str not in self.MACROS:
             self._settle(before_sig)
@@ -1167,17 +1251,9 @@ class MonsterLilyEnv:
         pf["perceive"] += t3 - t2
         self._perf_report()
 
-        if state.get("screen_type") in ("UNKNOWN",) + self.TERMINAL_SCREENS and self._is_victory(state, frame):
-            print(f"[Env {os.environ.get('DISPLAY', ':99')}] VICTORY screen (step {self.steps})", flush=True)
-            self._voyeur_event("victory")
-            state["screen_type"] = "VICTORY"
-            return state, float(os.environ.get("R_VICTORY", "500")), True, {"outcome": "victory", "floor": self.best_floor}
-        if state.get("screen_type") in self.TERMINAL_SCREENS:
-            self._voyeur_event("terminal_unknown")
-            disp = os.environ.get("DISPLAY", ":99")
-            print(f"[Env {disp}] Episode ended on {state['screen_type']} "
-                  f"(step {self.steps}, after {self._last_action}) - treating as death.", flush=True)
-            return state, -200.0, True, {"terminal_screen": state["screen_type"], "floor": self.best_floor, "outcome": "death"}
+        state, frame, ending = resolve_episode_end(self, state, frame)
+        if ending is not None:
+            return ending
         self._last_screen_type = state.get("screen_type", "GAMEPLAY")
         if state.get("screen_type") == "GAMEPLAY":
             self.learner.observe(state, frame, self.steps)
@@ -1196,13 +1272,7 @@ class MonsterLilyEnv:
         if state["screen_type"] != "INVENTORY":
             self._inv_streak = 0
 
-        if state["screen_type"] == "DEATH":
-            self._voyeur_event("death")
-            reward = -200.0
-            done = True
-            self._death_outcome = True
-
-        elif state["screen_type"] == "MODAL":
+        if state["screen_type"] == "MODAL":
             # Since Escape closes inventory and modals, this breaks any loop.
             reward = -0.1 + self._note_modal(state)   # small cost for dialogs, altar dialogs pay out
             says_space = "[space]" in (state.get("modal_text") or "")
@@ -1215,7 +1285,11 @@ class MonsterLilyEnv:
             reward = self.r_inv_step
             seen = self._inv_reader().read_list(frame)
             if seen and seen.get("tab") in ("Items", "Equip"):
-                self._note_tab(seen["tab"], seen["items"])
+                tab = seen["tab"]
+                if self.enchants.tabs.get(tab) != seen["items"]:
+                    if tab in self.enchants.tabs:
+                        self._inventory_changed()
+                    self._note_tab(tab, seen["items"])
             if self._inv_streak > self.inv_max_steps:
                 print(f"[Env {os.environ.get('DISPLAY', ':99')}] Inventory open for {self._inv_streak} steps; closing it.", flush=True)
                 state, frame = self._close_menus(state, frame)
@@ -1289,22 +1363,18 @@ class MonsterLilyEnv:
         info = {"enchant_value": self.enchants.best, "floor": self.best_floor, "under": self.under_tile}
         if done and state.get("screen_type") == "DEATH":
             info["outcome"] = "death"
-        # the '>' can be outside the map window, so the legend ("> Descent") counts as found too
-        if any("descent" in n.lower() for n in (state.get("enemy_legend") or {}).values()):
-            self.stairs_listed = True
-        if (not done and self.stairs_deadline and self.steps >= self.stairs_deadline
-                and self.best_floor == 1 and not (self.stairs_seen_floor or self.stairs_listed)):
-            print(f"[Env {os.environ.get('DISPLAY', ':99')}] no stairs found on floor 1 after {self.steps} steps; "
-                  "discarding this game and starting a new one", flush=True)
-            done = True
-            self.truncated = True
-            info["truncated"] = True
+        if not done and self._stairs_timeout(state):
+            print(f"[Env] no stairs found on floor 1 after {self.steps} steps", flush=True)
+            self.truncated = done = True
+            info.update(truncated=True, outcome="stairs_timeout", is_success=False)
         if self.steps >= self.max_steps and not done:
             done = True
             self.truncated = True
             info["truncated"] = True          # a time limit, not a death: the wrapper reports it as truncation
 
         if info.get("truncated"):
+            info.setdefault("outcome", "time_limit")
+            self._terminal_record = dict(info)
             self._voyeur_event("truncated")
         new_lines = [l for l in (state.get("message_log") or []) if l not in self._last_msgs]
         self._enchant_check(state, action_str, new_lines)

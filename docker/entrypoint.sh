@@ -4,7 +4,7 @@ SLOTS="${ACTOR_SLOTS:-3}"
 if [[ ! -d /tmp/.X11-unix ]]; then mkdir -m 1777 /tmp/.X11-unix; fi
 for ((i = 0; i < SLOTS; i++)); do
   d=$((99 + i))
-  Xvfb ":$d" -screen 0 1920x1080x24 -nolisten tcp >/dev/null 2>&1 &
+  Xvfb ":$d" -screen 0 "${ML_SCREEN_SIZE:-1920x1080}x24" -nolisten tcp >/dev/null 2>&1 &
 done
 sleep 2
 for ((i = 0; i < SLOTS; i++)); do

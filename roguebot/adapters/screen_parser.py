@@ -75,7 +75,7 @@ class MonsterLilyScreenParser:
         return thresh
 
     def _extract_text(self, image_roi, psm=6, scale=2):
-        """OCR fallback (GPU EasyOCR when available, else Tesseract), memoised by pixels."""
+        """Read unseen glyphs with the worker's cached OCR engine."""
         if image_roi is None or image_roi.size == 0:
             return ""
         if not hasattr(self, "ocr"):
@@ -122,8 +122,7 @@ class MonsterLilyScreenParser:
         cache[key] = text
         return text
 
-    # The dungeon is drawn behind the HUD regions, so wall and floor tiles end up in the same
-    # rows as the text. Sending those to Tesseract cost 0.5-0.9 s per step (see CHANGES.md).
+    # Separate the HUD from the dungeon tiles drawn behind it.
     @staticmethod
     def _looks_like_text(row):
         """OCR is only worth it for a mostly-readable row with a few glyphs still unknown."""
@@ -486,7 +485,10 @@ class MonsterLilyScreenParser:
         return self._signature(self.capture())
 
     def process_frame(self):
-        frame = self.capture()
+        frame = getattr(self, "_settled_frame", None)
+        self._settled_frame = None
+        if frame is None:
+            frame = self.capture()
         self._frame_cache = {}
 
         # --- FAST CACHE CHECK ---

@@ -20,8 +20,6 @@ target: a closed loop, so a missed or doubled key press is corrected on the next
 """
 import difflib
 import re
-import shutil
-import subprocess
 
 import cv2
 import numpy as np
@@ -100,18 +98,9 @@ def find_rows(frame):
 
 
 def _tesseract(img):
-    """Single-line OCR. pytesseract when installed, else the tesseract executable; '' if neither exists."""
-    try:
-        import pytesseract
-        return pytesseract.image_to_string(img, config="--psm 7").strip()
-    except ImportError:
-        pass
-    exe = shutil.which("tesseract")
-    if not exe:
-        return ""
-    ok, buf = cv2.imencode(".png", img)
-    r = subprocess.run([exe, "stdin", "stdout", "--psm", "7"], input=buf.tobytes(), capture_output=True, timeout=10)
-    return r.stdout.decode("utf-8", "replace").strip()
+    """Use the same resident OCR and content cache as the HUD."""
+    from .ocr_backend import get_ocr
+    return get_ocr().read(img, psm=7, scale=1)
 
 
 def _prep(crop):

@@ -20,6 +20,7 @@ Pieces
                               worker frozen; its reward is the plain game reward
 """
 import json
+from collections import Counter
 import os
 import random
 import re
@@ -291,6 +292,9 @@ class ManagerEnv(gym.Env):
     def __init__(self, low_env, worker, shaper=None):
         super().__init__()
         self.low, self.worker = low_env, worker
+        if hasattr(worker, "action_space") and (worker.action_space != low_env.action_space
+                                                or worker.observation_space != low_env.observation_space):
+            raise ValueError("Frozen worker spaces mismatch. Check action count and observation size.")
         self.shaper = shaper or GoalShaper()
         self.observation_space = spaces.Box(0.0, 1.0, (MANAGER_OBS,), np.float32)
         self.action_space = spaces.Discrete(N_GOALS)
@@ -316,11 +320,13 @@ class ManagerEnv(gym.Env):
         f = read_facts(self.low)
         self.shaper.begin(goal, f)
         total, reached, n, term, trunc, info = 0.0, False, 0, False, False, {}
+        counts = Counter()
         budget = GOAL_BUDGET[goal]
         while n < budget:
             self.low.set_goal(goal, n / budget)
             self._obs = self.low._obs(self.low.last_state)
             self._obs, r, term, trunc, info = self.low.step(self._act())
+            counts.update(info.get("input_counts", {}))
             total += r
             n += 1
             f = read_facts(self.low)
@@ -328,5 +334,5 @@ class ManagerEnv(gym.Env):
             if term or trunc or reached or self.helper.interrupt(f, goal):
                 break
         self.last_goal, self.last_reached, self.last_len = goal, reached, n
-        info = dict(info, goal=int(goal), goal_reached=reached, low_steps=n)
+        info = dict(info, goal=int(goal), goal_reached=reached, low_steps=n, input_counts=dict(counts))
         return manager_obs(f, goal, reached, n), float(total), term, trunc, info
