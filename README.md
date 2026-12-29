@@ -70,3 +70,13 @@ Voyeur is a read-only browser interface for observing Monster Lily workers. Use 
 The interface records confirmed dungeon progression, deaths, incidents and PPO statistics. It runs separately from the trainer and can be stopped without ending an experiment. Inspect the screenshots alongside the statistics; a high explained variance alone proves very little. See [setup instructions](voyeur/README.md).
 
 [![Voyeur dark CCTV overview with three workers from each bot](voyeur/screenshot.webp)](https://raw.githubusercontent.com/Unknown-Degenerate/lilys-triad/stable/voyeur/screenshot.webp)
+
+## Episode evaluation
+
+Play and training workers append one JSON object per completed episode to `evaluation.jsonl` in the game/variant data directory. Records include stairs found, floor completions, deepest floor, boss reach, looting, equipment upgrades, and failure reasons such as `unprepared_descent` and `pathological_loop`.
+
+The endless play command also writes aggregate rates to `play_stats.json` under the `evaluation` key. Its first boss floor defaults to 8 and can be changed with `python -m roguebot play --game monsterlily --boss-floor 8`. Use `boss_reached_rate` for the 90% first-boss target and `floor_completion_rate` for the 80% next-floor target. Equipment is reported as `null` when a game does not expose gear scores, so an unknown equipment state is not treated as proof of an unprepared death.
+
+Recent-window floor/boss/prepared-descent rates and a decay flag compare the last two bounded episode windows. Strategy and tactic summaries report floor-completion and boss-reach rates. Voyeur's `stats.json` also includes Docker CPU/memory statistics when available and derives `steps_per_second` and `ms_per_step` from PPO telemetry.
+
+The Compose trainer mounts `MONSTER_LILY_GAME_DIR` (default `/home/unk/Documents/MonsterLily-Primary`) read-only and keeps evaluation/encounter data in the ignored `ROGUEBOT_DATA` volume (default `/app/data`). `TRAINER_CPUS`, `TRAINER_MEMORY`, and `TRAINER_PIDS` bound container resources (defaults `6`, `6g`, and `512`).

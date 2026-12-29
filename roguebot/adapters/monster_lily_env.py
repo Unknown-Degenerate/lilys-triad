@@ -136,6 +136,7 @@ class MonsterLilyEnv:
         self.inv_count = 0
         self._item_cache = {}                       # item name -> parsed detail
         self._use_index = 0
+        self._use_attempt = None                    # last item + inventory signature, to stop no-op retries
         self.equipped_score = {"weapon": 0.0, "armor": 10.0}     # Fist / Ragged Skirt at the start
         self.inv_max_steps = int(os.environ.get("INV_MAX_STEPS", "6"))
         self.altar_offer = os.environ.get("ALTAR_OFFER", "yes").lower()   # answer to "Offer your X to the God of Pantsu?"
@@ -303,6 +304,7 @@ class MonsterLilyEnv:
         # Reset the capture cache so a previous episode's frame cannot be reused.
         self.parser.last_frame_hash = None
         self.parser.last_state = None
+        self._use_attempt = None
         # The first reset also verifies/sets the in-game settings (and may restart the game).
         max_wait = 90 if self.settings_verified else 240
         start_time = time.time()
@@ -754,6 +756,51 @@ class MonsterLilyEnv:
 
     SKIP_USE = ("Steel Egg", "Life Seed")
 
+    @staticmethod
+    def _inventory_signature(lst):
+        return tuple(sorted((str(item.get("key", "")), str(item.get("name", "")),
+                             str(item.get("kind", "")), str(item.get("qty", 1)))
+                            for item in lst["items"]))
+
+    def _consumables_after_attempt(self, lst, cons):
+        """Do not retry an item when the last attempt left the inventory untouched."""
+        signature = self._inventory_signature(lst)
+        previous = getattr(self, "_use_attempt", None)
+        if previous and previous["signature"] == signature:
+            cons = [item for item in cons if item["name"] != previous["name"]]
+        return cons, signature
+
+    def _identify_target(self, state, frame):
+        """Complete Identify Toy's tab-less item menu, returning the latest screen.
+
+        Identify is reusable, so pressing its Play hotkey without choosing a target
+        leaves the inventory unchanged and invites a retry loop.  The game lists
+        only eligible targets; choose the first one, but never the Identify toy
+        itself.  If the selection does not change that menu, cancel just this
+        dialog and let the no-op retry guard handle the attempt.
+        """
+        if state.get("screen_type") != "MODAL":
+            return state, frame
+        if "identify which item" not in (state.get("modal_text") or "").lower():
+            return state, frame
+        lst = self._inv_reader().read_target_list(frame)
+        items = [it for it in (lst or {}).get("items", []) if it["name"] != "Identify"]
+        if not items:
+            return state, frame
+        target = items[0]
+        disp = os.environ.get("DISPLAY", ":99")
+        print(f"[Env {disp}] Identify: selecting target {target['name']}", flush=True)
+        self.controller.send_key(target["key"], delay=0.1)
+        time.sleep(0.3)
+        new_state, new_frame = self.parser.process_frame()
+        if (new_state.get("screen_type") == "MODAL"
+                and "identify which item" in (new_state.get("modal_text") or "").lower()):
+            self.controller.send_key("Escape", delay=0.1)
+            time.sleep(0.15)
+            new_state, new_frame = self.parser.process_frame()
+            print(f"[Env {disp}] Identify target selection had no effect; cancelled", flush=True)
+        return new_state, new_frame
+
     def _use_item(self):
         """Use the next consumable (round-robin) with its 'u' hotkey."""
         disp = os.environ.get("DISPLAY", ":99")
@@ -769,12 +816,14 @@ class MonsterLilyEnv:
         medicine = [it for it in lst["items"] if "medicine" in it["name"].lower()]
         if medicine and ailing and not (crystals and self.stairs_locked):
             cons, self._use_index = medicine, 0       # strategy.txt: medicine heals Weak and Rash
+        cons, signature = self._consumables_after_attempt(lst, cons)
         done = False
         if cons:
             item = cons[self._use_index % len(cons)]
             self._use_index += 1
             detail = self._item_detail(item, refresh=True)
             if detail and "u" in detail["hotkeys"]:
+                self._use_attempt = {"name": item["name"], "signature": signature}
                 self.controller.send_key(item["key"], delay=0.1)     # the detail was closed again
                 time.sleep(0.2)
                 self.controller.send_key("u", delay=0.1)
@@ -785,6 +834,8 @@ class MonsterLilyEnv:
                 done = True
                 # An item that needs a target (identify, enchant...) leaves a list open: record it
                 state, frame = self.parser.process_frame()
+                if item["name"] == "Identify":
+                    state, frame = self._identify_target(state, frame)
                 if state.get("screen_type") == "INVENTORY" and self._inv_reader().read_list(frame):
                     try:
                         save_image(f"{log_dir()}/use_{disp.replace(':', '')}_{item['name'].replace(' ', '_')}.png", frame)
@@ -865,6 +916,11 @@ class MonsterLilyEnv:
             return self.altar_noise == "yes" and self.prev_hp >= 0.6 * max(1, self.prev_max_hp)
         return False
 
+    @staticmethod
+    def _known_prompt(state):
+        return state.get("screen_type") == "OVERWRITE_SAVE" or state.get("prompt_kind") in (
+            "collect_items", "use_crystal", "pee", "altar_offer", "altar_noise")
+
     def _clear_prompts(self, state, frame):
         """Answer any "<question>? Yes or No" dialog with No before doing anything else.
 
@@ -880,7 +936,7 @@ class MonsterLilyEnv:
             if attempts == 0:
                 answer = "Yes" if self._prompt_yes(state) else "No"
                 print(f"[Env {disp}] Prompt '{text}' -> answering {answer}", flush=True)
-                if state.get("prompt_kind") != "collect_items" and text not in self._prompt_seen:
+                if not self._known_prompt(state) and text not in self._prompt_seen:
                     self._prompt_seen.add(text)
                     try:
                         d = disp.replace(":", "")

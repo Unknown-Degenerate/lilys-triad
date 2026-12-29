@@ -35,14 +35,18 @@ class InventoryReader:
         self.glyphs = glyphs
 
     # ---- list dialog -----------------------------------------------------------
-    def read_list(self, frame):
-        """-> {"tab": str|None, "items": [ {key, icon, name, qty, kind, rgb} ]} or None."""
+    def read_list(self, frame, require_tabs=True):
+        """-> {"tab": str|None, "items": [ {key, icon, name, qty, kind, rgb} ]} or None.
+
+        Item-selection dialogs (for example Identify which item?) use the same
+        rows but have a title instead of the Items/Equip/Brands tabs.
+        """
         rows = self.glyphs.read_rows(frame, *LIST_RECT)
         tab_row = next((r for r in rows if r["row"] == 4), None)
         if not tab_row:
             return None
         text = "".join(tab_row["chars"])
-        if "Items" not in text.replace("?", "I") and "Equip" not in text and "Brands" not in text:
+        if require_tabs and "Items" not in text.replace("?", "I") and "Equip" not in text and "Brands" not in text:
             return None
         # active tab = the brightest of the three words
         tab, best = None, -1.0
@@ -73,6 +77,10 @@ class InventoryReader:
             items.append({"key": chars[0], "icon": icon, "name": name, "qty": qty, "kind": kind,
                           "rgb": tuple(r["fg"][4]) if len(r["fg"]) > 4 else None, "row": r["row"]})
         return {"tab": tab, "items": items}
+
+    def read_target_list(self, frame):
+        """Read an item-selection dialog such as Identify which item? (no tabs)."""
+        return self.read_list(frame, require_tabs=False)
 
     # ---- detail dialog ---------------------------------------------------------
     def read_detail(self, frame):

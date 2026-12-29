@@ -8,4 +8,6 @@ game
 models
 *.bundle
 *.zip
-logs/voyeur/
+logs
+data
+tensorboard

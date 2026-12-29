@@ -472,6 +472,13 @@ class HierarchicalAgent:
 
 
 # ============================================================================== training envs
+def _set_evaluation_labels(env, strategy, tactic):
+    """Forward tier labels through Monitor/Wrapper to the low-level evaluation probe."""
+    setter = getattr(env, "set_evaluation_labels", None)
+    if setter is not None:
+        setter(strategy, tactic)
+
+
 class ExecutorEnv(gym.Wrapper):
     """Tier 3 training: primitive steps. Strategy / tactic come from the heuristics (p_random random tactics so
     every tactic is practised). Reward = game reward + tactic shaping."""
@@ -501,9 +508,11 @@ class ExecutorEnv(gym.Wrapper):
         f = self.env.facts()
         self.mem.update(f)
         self._pick(f)
+        _set_evaluation_labels(self.env, self.strategy, self.tactic)
         return self._obs(obs, f), info
 
     def step(self, action):
+        _set_evaluation_labels(self.env, self.strategy, self.tactic)
         obs, r, term, trunc, info = self.env.step(action)
         f = self.env.facts()
         self.mem.update(f)
@@ -512,11 +521,14 @@ class ExecutorEnv(gym.Wrapper):
             # curriculum for a monster that keeps killing us: surviving near it pays, losing HP to it costs more
             ir += 0.05 + (-0.5 if f.hp_frac < 0.3 else 0.0)
         self.age += 1
+        replan = info.get("loop_instruction", (None,))[0] == "replan"
         info.update(tactic=int(self.tactic), tactic_reached=reached, intrinsic=ir)
-        if not (term or trunc) and (reached or self.age >= TACT_BUDGET[self.tactic]):
+        if not (term or trunc) and (replan or reached or self.age >= TACT_BUDGET[self.tactic]):
             if self.tactic == Tactic.PICK_UP and f is not None:
                 self.mem.forget("items", f.player)
             self._pick(f)
+        _set_evaluation_labels(self.env, self.strategy, self.tactic)
+        info.update(strategy=int(self.strategy), tactic=int(self.tactic))
         return self._obs(obs, f), r + ir, term, trunc, info
 
 
@@ -551,6 +563,7 @@ class _Runner:
                 a = self.exe.predict(with_context(self.obs, ctx))
             else:
                 a = self.h_exec.act(tactic, target, f, self.low.action_names)
+            _set_evaluation_labels(self.low, strategy, tactic)
             self.obs, r, term, trunc, info = self.low.step(a)
             total += r
             n += 1

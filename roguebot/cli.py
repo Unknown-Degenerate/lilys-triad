@@ -153,7 +153,9 @@ def cmd_play(args):
     cmd = shlex.split(args.cmd, posix=os.name != "nt") if args.cmd else None
     sup = Supervisor(lambda: make_game_env(prof, game_dir, data_dir=data_dir, log=_log, cmd=cmd), agent, sounds=sounds,
                      encounters=enc, victory_pause=args.victory_pause, log=_log,
-                     stats_path=os.path.join(data_dir, "play_stats.json"), on_retrain=on_retrain)
+                     stats_path=os.path.join(data_dir, "play_stats.json"), on_retrain=on_retrain,
+                     boss_floor=args.boss_floor, evaluation_path=os.path.join(data_dir, "evaluation.jsonl"),
+                     evaluation_context={"game": game, "variant": variant})
     _log(f"[Play] {prof.get('title', game)} variant={variant} dir={game_dir or '(PATH/Steam)'} tiers={agent.describe()} "
          f"episodes={'endless' if args.episodes is None else args.episodes}")
     try:
@@ -260,6 +262,7 @@ def main(argv=None):
     game_args(p)
     p.add_argument("--sounds", help="folder with reaction sounds (victory*.wav ...); none = no sounds")
     p.add_argument("--episodes", type=int, default=None, help="stop after N games (default: never)")
+    p.add_argument("--boss-floor", type=int, default=8, help="deepest floor counted as the first boss (default: 8)")
     p.add_argument("--victory-pause", type=float, default=15.0)
     p.set_defaults(func=cmd_play)
 

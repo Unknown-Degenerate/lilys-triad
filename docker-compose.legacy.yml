@@ -10,6 +10,12 @@ services:
       - DISPLAY=:99
       - PYTHONUNBUFFERED=1
       - GAME_PATH=/app/game/MonsterLily/monsterlily
+      - ROGUEBOT_DATA=${ROGUEBOT_DATA:-/app/data}   # evaluation/encounter JSONL survives container rebuilds; data/ is ignored
+      - OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}
+      - MKL_NUM_THREADS=${MKL_NUM_THREADS:-1}
+      - OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1}
+      - OPENCV_FOR_THREADS_NUM=${OPENCV_FOR_THREADS_NUM:-1}
+      - SDL_AUDIODRIVER=dummy
       - LOG_IMAGES=${LOG_IMAGES:-1}   # set LOG_IMAGES=0 to stop writing debug images into logs/
       - GLYPHS_LEARNED=/app/data/glyphs_learned.json   # survives rebuilds; shared by all workers
       - DIAGONAL_KEYS=${DIAGONAL_KEYS:-y,u,b,n}
@@ -20,6 +26,10 @@ services:
       - ./logs:/app/logs
       - ./models:/app/models
       - ./tensorboard:/app/tensorboard
-      - ./game:/app/game
+      - ${MONSTER_LILY_GAME_DIR:-/home/unk/Documents/MonsterLily-Primary}:/app/game/MonsterLily:ro
       - ./data:/app/data               # learned glyphs (do not delete between runs)
     shm_size: "2gb"
+    # Bound the desktop blast radius; overrides are available for larger machines.
+    cpus: "${TRAINER_CPUS:-6}"
+    mem_limit: "${TRAINER_MEMORY:-6g}"
+    pids_limit: ${TRAINER_PIDS:-512}

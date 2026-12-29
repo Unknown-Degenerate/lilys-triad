@@ -10,6 +10,8 @@ mode: "new"     start from the best existing model when there is one, else a fre
 """
 import os
 import shutil
+import signal
+import threading
 import time
 
 from .models import RECURRENT, find_tier, tier_path, write_meta
@@ -90,11 +92,36 @@ def train_tier(spec, steps, n_envs=1, vec_env=None, mode="new", log=print):
     model = load_or_build(tier, env, start, mode, tb, log)
     ck = CheckpointCallback(save_freq=max(1, 20000 // max(1, env.num_envs)), save_path=os.path.dirname(out),
                             name_prefix=f"{tier}_ckpt")
+    stop_requested = threading.Event()
+    callbacks = [ck]
+    try:
+        from stable_baselines3.common.callbacks import BaseCallback
+    except ImportError:                       # lightweight unit-test doubles may omit it
+        BaseCallback = None
+    if BaseCallback is not None:
+        class _StopCallback(BaseCallback):
+            def _on_step(self):
+                return not stop_requested.is_set()
+        callbacks.append(_StopCallback())
+
+    previous_handlers = {}
+
+    def request_stop(signum, frame):
+        stop_requested.set()
+        log(f"[Trainer] stop requested (signal {signum}); saving after the current step")
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            previous_handlers[sig] = signal.getsignal(sig)
+            signal.signal(sig, request_stop)
+        except (ValueError, OSError):         # train_tier can also be called from a worker thread
+            pass
+
     log(f"[Trainer] {game}/{variant} {tier}: {steps} steps on {env.num_envs} games, mode={mode}, start={how or 'fresh'}")
     initial_steps = model.num_timesteps
     try:
         try:
-            model.learn(total_timesteps=int(steps), callback=[ck], reset_num_timesteps=(mode == "scratch" or not start))
+            model.learn(total_timesteps=int(steps), callback=callbacks, reset_num_timesteps=(mode == "scratch" or not start))
         except KeyboardInterrupt:
             if model.num_timesteps <= initial_steps:
                 raise
@@ -108,6 +135,11 @@ def train_tier(spec, steps, n_envs=1, vec_env=None, mode="new", log=print):
         write_meta(out, algo="RecurrentPPO" if RECURRENT[tier] else "PPO", tier=tier, game=game, variant=variant,
                    mode=mode, focus=spec.get("focus"), steps=int(model.num_timesteps - initial_steps))
     finally:
+        for sig, handler in previous_handlers.items():
+            try:
+                signal.signal(sig, handler)
+            except (ValueError, OSError):
+                pass
         env.close()
     return out
 

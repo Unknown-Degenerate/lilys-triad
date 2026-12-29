@@ -19,7 +19,7 @@ x-common: &common
     RETRAIN_DEATHS: ${RETRAIN_DEATHS:-590}
   volumes:
     - ./shared:/shared
-    - ./game:/app/game:ro
+    - ${MONSTER_LILY_GAME_DIR:-/home/unk/Documents/MonsterLily-Primary}:/app/game/MonsterLily:ro
   restart: unless-stopped
 
 services:

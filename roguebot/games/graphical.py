@@ -153,7 +153,7 @@ class GraphicalGame(GameAdapter):
         env = dict(os.environ, **self.profile.get("env", {}))
         if self.profile["name"] == "adom" and cwd:
             from .adom_runtime import game_env
-            game_env(cwd, env)
+            game_env(cwd, env, cmd[0] if cmd else None)
         self.proc = process.launch(cmd, cwd=cwd, env=env,
                                    output=self.output)
         self.keys.bind(self.proc.pid, self.profile.get("window_title") or None)

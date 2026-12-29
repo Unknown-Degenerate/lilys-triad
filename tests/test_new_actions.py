@@ -118,3 +118,57 @@ def test_p_is_pressed_on_the_altar_when_the_bladder_is_full():
     assert pressed == []
     e._offer_if_ready(on_altar, None)
     assert pressed == ["p"] and e.under_tile == "_"
+
+
+def test_unchanged_inventory_does_not_retry_same_consumable():
+    e = object.__new__(MonsterLilyEnv)
+    items = [
+        {"key": "a", "name": "Identify", "kind": "consumable", "qty": 1},
+        {"key": "b", "name": "Potion", "kind": "consumable", "qty": 1},
+    ]
+    lst = {"items": items}
+    signature = e._inventory_signature(lst)
+    e._use_attempt = {"name": "Identify", "signature": signature}
+
+    cons, _ = e._consumables_after_attempt(lst, items)
+    assert [item["name"] for item in cons] == ["Potion"]
+
+    changed = {"items": [dict(items[0], qty=2), items[1]]}
+    cons, _ = e._consumables_after_attempt(changed, changed["items"])
+    assert "Identify" in [item["name"] for item in cons]
+
+
+def test_identify_selects_a_listed_target(monkeypatch):
+    e = object.__new__(MonsterLilyEnv)
+    pressed = []
+    e.controller = type("C", (), {"send_key": lambda self, k, delay=None: pressed.append(k)})()
+    reader = type("R", (), {"read_target_list": lambda self, frame: {"items": [
+        {"key": "e", "name": "Identify"}, {"key": "c", "name": "Thick Silver"}]}})()
+    e._inv_reader = lambda: reader
+    e.parser = type("P", (), {"process_frame": lambda self: ({"screen_type": "GAMEPLAY"}, "after")})()
+    monkeypatch.setattr("roguebot.adapters.monster_lily_env.time.sleep", lambda _: None)
+
+    state, frame = e._identify_target(
+        {"screen_type": "MODAL", "modal_text": "|Identify which item? |"}, "before")
+    assert pressed == ["c"]                         # never target the reusable Identify toy
+    assert state["screen_type"] == "GAMEPLAY" and frame == "after"
+
+
+def test_identify_cancels_an_unchanged_target_menu(monkeypatch):
+    e = object.__new__(MonsterLilyEnv)
+    pressed = []
+    e.controller = type("C", (), {"send_key": lambda self, k, delay=None: pressed.append(k)})()
+    reader = type("R", (), {"read_target_list": lambda self, frame: {"items": [
+        {"key": "c", "name": "Thick Silver"}]}})()
+    e._inv_reader = lambda: reader
+    states = iter([
+        ({"screen_type": "MODAL", "modal_text": "|Identify which item? |"}, "still-open"),
+        ({"screen_type": "GAMEPLAY"}, "closed"),
+    ])
+    e.parser = type("P", (), {"process_frame": lambda self: next(states)})()
+    monkeypatch.setattr("roguebot.adapters.monster_lily_env.time.sleep", lambda _: None)
+
+    state, frame = e._identify_target(
+        {"screen_type": "MODAL", "modal_text": "|Identify which item? |"}, "before")
+    assert pressed == ["c", "Escape"]
+    assert state["screen_type"] == "GAMEPLAY" and frame == "closed"

@@ -76,9 +76,10 @@ def _registry_candidates():
 
 
 def steam_candidates():
+    override = os.environ.get("ROGUEBOT_STEAM_DIR")
+    if override:
+        return [override]
     c = []
-    if os.environ.get("ROGUEBOT_STEAM_DIR"):
-        c.append(os.environ["ROGUEBOT_STEAM_DIR"])
     if IS_WINDOWS:
         c += _registry_candidates()
         for var in ("ProgramFiles(x86)", "ProgramFiles"):

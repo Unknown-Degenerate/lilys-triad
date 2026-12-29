@@ -42,6 +42,29 @@ d = I.read_detail(frame("remove_destroy_charm"))
 check(d["charges"] == (0, 1) and d["hotkeys"].get("x") == "Destroy", "charm: charges 0/1, destroy")
 
 
+def test_target_menu_without_tabs():
+    def row(number, text, color=(255, 255, 250)):
+        chars = list(text)
+        return {"row": number, "col0": 34, "chars": chars, "fg": [color] * len(chars),
+                "keys": [], "unknown": 0, "ncols": len(chars)}
+
+    rows = [
+        row(4, "Identify which item? |"),
+        row(6, "c ! Thick Silver |", (10, 106, 250)),
+        row(7, "d ! Cloud White |", (10, 106, 250)),
+    ]
+
+    class Glyphs:
+        def read_rows(self, frame, *rect):
+            return rows
+
+    reader = ir.InventoryReader(Glyphs())
+    assert reader.read_list(object()) is None       # ordinary inventories still require tabs
+    target = reader.read_target_list(object())
+    assert [(i["key"], i["name"], i["kind"]) for i in target["items"]] == [
+        ("c", "Thick Silver", "consumable"), ("d", "Cloud White", "consumable")]
+
+
 def test_all_checks_passed():
     assert not check.failed          # the checks above run at import time
 

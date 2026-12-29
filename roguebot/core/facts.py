@@ -36,6 +36,9 @@ class Facts:
     prompt: bool = False
     special_pending: bool = False   # a game-specific objective is open (Monster Lily: altar demand)
     locked: bool = False            # the way down needs something first
+    equipment: dict = None
+    screen_type: str = None         # interface state, including menus and prompts
+    screen_hash: str = None         # current screen, not merely the last known map
 
     @property
     def hp_frac(self):
@@ -123,7 +126,7 @@ def facts_from_frame(frame, profile, floor_steps=0, memory=None):
     walls = set(g.get("wall", "#|-")) | {"#"} if profile.get("kind") == "graphical" else set(g.get("wall", "#|-"))
     f = Facts(player=frame.player, hp=frame.hud.get("hp", 1), max_hp=frame.hud.get("max_hp", frame.hud.get("hp", 1)),
               depth=frame.hud.get("depth", 1), level=frame.hud.get("level", 1), floor_steps=floor_steps,
-              prompt=frame.status == "PROMPT")
+              prompt=frame.status == "PROMPT", screen_type=frame.status, screen_hash=frame.signature)
     f.height = len(frame.grid)
     f.width = max((len(r) for r in frame.grid), default=0)
     floor_chars = set(g.get("floor", ".")) | set(g.get("door", "+")) | set(g.get("stairs_down", ">")) | \
@@ -153,9 +156,13 @@ def facts_from_monsterlily(wrapper):
     e, st = wrapper.env, wrapper.last_state or {}
     ui = st.get("ui") or {}
     legend = st.get("enemy_legend") or {}
+    equipment = getattr(e, "equipped_score", None)
+    parser = getattr(e, "parser", None)
     f = Facts(player=sc["player"], hp=ui.get("hp", 30), max_hp=ui.get("max_hp", 30),
               depth=getattr(e, "best_floor", ui.get("floor", 1)), level=ui.get("level", 1),
               floor_steps=getattr(e, "floor_steps", 0), inv_count=getattr(e, "inv_count", 0),
+              equipment=dict(equipment) if equipment is not None else None,
+              screen_type=st.get("screen_type"), screen_hash=getattr(parser, "last_frame_hash", None),
               threat=float(getattr(wrapper, "near_threat", 0.0)),
               special_pending=bool(F.offering_pending(e)), locked=bool(getattr(e, "stairs_locked", False)),
               prompt=st.get("screen_type") not in (None, "GAMEPLAY"))

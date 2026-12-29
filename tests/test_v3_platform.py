@@ -47,6 +47,13 @@ def test_steam_discovery_and_cache(isolated, monkeypatch):
     assert steam.find_steam() is None
 
 
+def test_steam_dir_override_is_exclusive(tmp_path, monkeypatch):
+    from roguebot.platform import steam
+    override = tmp_path / "nowhere"
+    monkeypatch.setenv("ROGUEBOT_STEAM_DIR", str(override))
+    assert steam.steam_candidates() == [str(override)]
+
+
 def test_sounds_off_without_folder_and_mapped_with_one(tmp_path):
     from roguebot.platform.sound import SoundBoard
     off = SoundBoard(None, log=lambda m: None)

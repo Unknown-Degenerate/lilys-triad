@@ -18,6 +18,7 @@ import time
 import traceback
 
 from .loop_guard import LoopGuard
+from .evaluation import EvaluationTracker
 from roguebot.games.base import GameStartupError
 
 
@@ -48,8 +49,12 @@ class Watchdog:
 
 class Supervisor:
     def __init__(self, make_env, agent, sounds=None, encounters=None, victory_pause=15.0, log=print,
-                 max_steps=None, stats_path=None, on_retrain=None, hang_s=None):
+                 max_steps=None, stats_path=None, on_retrain=None, hang_s=None, evaluation=None,
+                 boss_floor=8, evaluation_path=None, evaluation_context=None):
         self.make_env, self.agent, self.sounds, self.enc, self.log = make_env, agent, sounds, encounters, log
+        self.evaluation = evaluation or EvaluationTracker(boss_floor=boss_floor, path=evaluation_path,
+                                                          context=evaluation_context)
+        self.last_evaluation = None
         self.victory_pause = victory_pause
         self.max_steps = max_steps or int(os.environ.get("MAX_EPISODE_STEPS", "30000"))
         self.stats_path, self.on_retrain = stats_path, on_retrain
@@ -97,6 +102,7 @@ class Supervisor:
         """One game from start to end. -> outcome string."""
         env = self.env
         obs, info = env.reset()
+        self.evaluation.start(env.facts() if hasattr(env, "facts") else None)
         self.agent.reset()
         self.guard.reset()
         self._sound("start")
@@ -104,11 +110,14 @@ class Supervisor:
         outcome, steps = "time_limit", 0
         for steps in range(1, self.max_steps + 1):
             if self.stop_flag.is_set():
+                self.last_evaluation = self.evaluation.finish("stopped")
                 return "stopped"
             self.watchdog.heartbeat()
             action = self.agent.act(obs, env)
             obs, r, term, trunc, info = env.step(action)
             f = env.facts() if hasattr(env, "facts") else None
+            self.evaluation.update(f, strategy=getattr(self.agent, "strategy", None),
+                                   tactic=getattr(self.agent, "tactic", None))
             if self.enc is not None:
                 self.enc.update(f)
             key = self._progress_key(env, info)
@@ -119,19 +128,27 @@ class Supervisor:
                 if key[1] > best[1]:
                     self._sound("levelup")
                 best = (max(key[0], best[0]), max(key[1], best[1]), key[2], key[3])
-            sig = (f.player, len(f.passable), f.hp) if f is not None else info.get("status")
+            sig = ((getattr(f, "screen_type", None), getattr(f, "screen_hash", None),
+                    f.player, len(f.passable), f.hp) if f is not None else info.get("status"))
             sig = str((sig, info.get("changed")))
             instr = self.guard.step(sig, int(action), improved)
+            if term or trunc:
+                # A real death/victory/timeout wins over a simultaneous loop instruction.
+                outcome = info.get("outcome") or ("death" if term else "time_limit")
+                break
             if instr and instr[0] == "restart":
                 self._sound("stuck")
                 outcome = "loop_restart"
                 break
             self.agent.instruct(instr)
-            if term or trunc:
-                outcome = info.get("outcome") or ("death" if term else "time_limit")
-                break
+        self.last_evaluation = self.evaluation.finish(outcome)
         self.stats["best_depth"] = max(self.stats["best_depth"], best[0] or 0)
         self.log(f"[Supervisor] episode {self.stats['episodes'] + 1}: {outcome} after {steps} steps, depth {best[0]}")
+        if self.last_evaluation:
+            self.log(f"[Evaluation] stairs={self.last_evaluation['stairs_found']} "
+                     f"floor_completed={self.last_evaluation['floor_completed']} "
+                     f"boss_reached={self.last_evaluation['boss_reached']} "
+                     f"unprepared_death={self.last_evaluation['unprepared_death']}")
         return outcome
 
     def run(self, episodes=None):
@@ -146,9 +163,11 @@ class Supervisor:
                     outcome = self.play_episode()
                     fails = 0
                 except GameStartupError:
+                    self.evaluation.finish("error")
                     self.stats["errors"] += 1
                     raise
                 except Exception as exc:
+                    self.evaluation.finish("error")
                     self.stats["errors"] += 1
                     fails += 1
                     self.log(f"[Supervisor] error: {exc}\n{traceback.format_exc(limit=4)}")
@@ -181,6 +200,7 @@ class Supervisor:
                         self._sound("retrain")
                         if self.on_retrain:
                             self.on_retrain(req)
+                self.stats["evaluation"] = self.evaluation.summary()
                 self._save_stats()
         finally:
             self.watchdog.armed = False

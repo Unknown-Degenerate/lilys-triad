@@ -14,8 +14,28 @@ def steam_api(root):
                             "Verify ADOM files in Steam, or set ADOM_STEAM_API to the game's 32-bit library.")
 
 
-def game_env(root, env):
+def _missing_interpreter(executable):
+    """Let Popen report a bad shebang instead of masking it with a library preflight error."""
+    if not executable:
+        return False
+    try:
+        with open(executable, "rb") as handle:
+            header = handle.readline(4096)
+    except OSError:
+        return False
+    if not header.startswith(b"#!"):
+        return False
+    fields = header[2:].split()
+    return bool(fields) and not os.path.exists(fields[0].decode("utf-8", errors="replace"))
+
+
+def game_env(root, env, executable=None):
     if os.environ.get("ROGUEBOT_DOCKER") == "1":
-        path = str(steam_api(root).parent)
+        try:
+            path = str(steam_api(root).parent)
+        except FileNotFoundError:
+            if _missing_interpreter(executable):
+                return env
+            raise
         env["LD_LIBRARY_PATH"] = path + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
     return env

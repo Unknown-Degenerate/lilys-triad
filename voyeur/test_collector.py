@@ -1,5 +1,6 @@
 import unittest
-from collector import new_state, ingest
+from unittest.mock import patch
+from collector import derived_metrics, new_state, ingest, resource_stats
 
 def log(n, text):
     return f"2026-12-17T10:00:{n:02d}.000000000Z {text}"
@@ -39,6 +40,29 @@ class TelemetryTests(unittest.TestCase):
         ingest(s, "\n".join([log(1, "| total_timesteps | 10 |"), log(2, "| n_updates | 2 |"), log(3, "-------------------"), log(4, "| total_timesteps | 20 |")]))
         self.assertEqual(s["metrics"]["total_timesteps"], 10)
         self.assertEqual(s["pending"]["total_timesteps"], 20)
+
+    def test_derived_training_speed(self):
+        metrics = derived_metrics({"total_timesteps": 200, "time_elapsed": 10})
+        self.assertEqual(metrics["steps_per_second"], 20)
+        self.assertEqual(metrics["ms_per_step"], 50)
+
+    def test_time_only_ppo_table_is_accepted(self):
+        s = new_state("test")
+        ingest(s, "\n".join([
+            log(1, "-------------------"), log(2, "| time_elapsed | 10 |"),
+            log(3, "| total_timesteps | 200 |"), log(4, "-------------------"),
+        ]))
+        self.assertEqual(s["metrics"]["total_timesteps"], 200)
+        self.assertEqual(derived_metrics(s["metrics"])["steps_per_second"], 20)
+
+    def test_docker_resource_stats(self):
+        with patch("collector.docker", return_value="12.5%|100MiB / 1GiB|9.76%|10\n"):
+            stats = resource_stats("trainer")
+        self.assertEqual(stats["cpu_percent"], 12.5)
+        self.assertEqual(stats["memory_usage"], "100MiB / 1GiB")
+        self.assertEqual(stats["memory_percent"], 9.76)
+        self.assertEqual(stats["pids"], 10)
+
 
 if __name__ == "__main__":
     unittest.main()

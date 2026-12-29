@@ -9,6 +9,7 @@ A crash inside the game never reaches the learner as an exception: the env is re
 as the end of an episode (info["remote_error"]).
 """
 import os
+import random
 import socket
 import threading
 import time
@@ -24,6 +25,8 @@ def _authkey():
 
 
 from roguebot.compat import gym
+from roguebot.core.evaluation import EvaluationTracker
+from roguebot.core.loop_guard import LoopGuard
 
 
 class _Probe(gym.Env):
@@ -31,16 +34,27 @@ class _Probe(gym.Env):
     A gym.Env itself (gymnasium's Wrapper only wraps Env instances), forwarding facts() / action_names."""
     metadata = {"render_modes": []}
 
-    def __init__(self, low, game, variant, coord, local_dir=None):
+    def __init__(self, low, game, variant, coord, local_dir=None, boss_floor=8,
+                 evaluation_path=None, evaluation_context=None):
         from roguebot.core.encounters import EncounterTracker
         self.low, self.game, self.coord, self.buf = low, game, coord, []
         self.local_dir = local_dir
+        context = dict(evaluation_context or {})
+        context.setdefault("game", game)
+        context.setdefault("variant", variant)
+        self.evaluation = EvaluationTracker(boss_floor=boss_floor, path=evaluation_path, context=context)
         # distributed: the coordinator owns the statistics (sink); local: this process keeps them in a file
         path = None if coord else (os.path.join(local_dir, "encounters.json") if local_dir else None)
         self.enc = EncounterTracker(path=path, variant=variant, sink=self._sink if coord else None,
                                     log=lambda m: print(m, flush=True))
         self.observation_space, self.action_space = low.observation_space, low.action_space
         self.action_names = low.action_names
+        self.guard = LoopGuard(log=lambda m: print(m, flush=True))
+        self.best = None
+        self.perturb = 0
+        self.escape_queue = []
+        self.last_facts = None
+        self.label_strategy = self.label_tactic = None
 
     def _sink(self, rec):
         self.buf.append(dict(rec, game=self.game))
@@ -58,18 +72,111 @@ class _Probe(gym.Env):
     def facts(self):
         return self.low.facts()
 
+    def set_evaluation_labels(self, strategy=None, tactic=None):
+        """Receive labels from the outer training tier before its next low-level step."""
+        self.label_strategy, self.label_tactic = strategy, tactic
+
     @property
     def progress_cells(self):
         return getattr(self.low, "progress_cells", None)
 
+    def _random_action(self):
+        if self.last_facts is not None and self.last_facts.prompt:
+            # Movement keys are ignored by menus. Cancel is the only safe generic
+            # perturbation there; WAIT is a fallback for adapters without CANCEL.
+            menu = [name for name in ("CANCEL", "WAIT") if name in self.action_names]
+            if menu:
+                return self.action_names.index(random.choice(menu))
+        choices = [name for name in ("N", "S", "W", "E", "NW", "NE", "SW", "SE", "WAIT")
+                   if name in self.action_names]
+        choices = choices or list(self.action_names)
+        return self.action_names.index(random.choice(choices)) if choices else 0
+
+    def _queued_action(self):
+        """Return a bounded escape action, never Escape during plain gameplay."""
+        while self.escape_queue:
+            action = self.escape_queue.pop(0)
+            name = self.action_names[action]
+            prompt = self.last_facts is not None and self.last_facts.prompt
+            if name in ("CANCEL", "CONFIRM") and not prompt:
+                if "WAIT" in self.action_names:
+                    return self.action_names.index("WAIT")
+                continue
+            return action
+        return None
+
+    def _update_guard(self, facts, info, action):
+        if facts is not None:
+            cells = self.progress_cells
+            if cells is None:
+                cells = len(facts.passable)
+            key = (facts.depth, facts.level, cells, facts.inv_count)
+            signature = (getattr(facts, "screen_type", None), getattr(facts, "screen_hash", None),
+                         facts.player, len(facts.passable), facts.hp, info.get("changed"))
+        else:
+            key = (info.get("depth") or 0, 0, 0, 0)
+            signature = (info.get("status"), info.get("changed"))
+        improved = (self.best is None or key[0] > self.best[0] or key[1] > self.best[1]
+                    or (key[0] == self.best[0] and key[2] > self.best[2]) or key[3] > self.best[3])
+        if improved:
+            self.best = key if self.best is None else (
+                max(key[0], self.best[0]), max(key[1], self.best[1]), max(key[2], self.best[2]), key[3])
+        return self.guard.step(signature, int(action), improved)
+
     def reset(self, seed=None, options=None):
-        return self.low.reset(seed=seed, options=options)
+        try:
+            result = self.low.reset(seed=seed, options=options)
+        except Exception:
+            self.evaluation.finish("error")
+            raise
+        self.guard.reset()
+        self.best = None
+        self.perturb = 0
+        self.escape_queue = []
+        self.label_strategy = self.label_tactic = None
+        self.last_facts = self.low.facts()
+        self.evaluation.start(self.last_facts)
+        return result
 
     def step(self, a):
-        obs, r, term, trunc, info = self.low.step(a)
-        self.enc.update(self.low.facts())
+        action = int(a)
+        queued = self._queued_action()
+        if queued is not None:
+            action = queued
+        elif self.perturb > 0:
+            action = self._random_action()
+            self.perturb -= 1
+        try:
+            obs, r, term, trunc, info = self.low.step(action)
+        except Exception:
+            self.evaluation.finish("error")
+            raise
+        facts = self.low.facts()
+        self.last_facts = facts
+        self.enc.update(facts)
+        self.evaluation.update(
+            facts,
+            strategy=self.label_strategy if self.label_strategy is not None else info.get("strategy"),
+            tactic=self.label_tactic if self.label_tactic is not None else info.get("tactic"))
+        instruction = self._update_guard(facts, info, action)
+        if instruction and not term and not trunc:
+            info["loop_instruction"] = instruction
+            if instruction[0] == "restart":
+                trunc = True
+                info["outcome"] = "loop_restart"
+            elif instruction[0] == "perturb":
+                self.perturb = max(self.perturb, instruction[1])
+            elif instruction[0] == "escape":
+                self.escape_queue = [self.action_names.index(name)
+                                     for name in ("CANCEL", "CANCEL", "CONFIRM", "CANCEL")
+                                     if name in self.action_names]
+                if not self.escape_queue:
+                    self.perturb = max(self.perturb, 4)
+            # replan is handled by ExecutorEnv, which owns the current strategy/tactic.
         if term or trunc:
-            self.enc.on_episode_end(info.get("outcome") or ("death" if term else "time_limit"))
+            outcome = info.get("outcome") or ("death" if term else "time_limit")
+            self.evaluation.finish(outcome)
+            self.enc.on_episode_end(outcome)
             self.flush()
             reqs = self.enc.pop_requests()             # with a coordinator, its global copy of the rule decides
             if not self.coord and self.local_dir:
@@ -96,7 +203,9 @@ def build_env(spec, coord):
     os.makedirs(data_dir, exist_ok=True)
     low = make_game_env(prof, spec.get("game_dir") or os.environ.get("GAME_DIR") or None, data_dir=data_dir,
                         cmd=spec.get("cmd"))
-    low = _Probe(low, game, variant, coord, local_dir=data_dir)
+    low = _Probe(low, game, variant, coord, local_dir=data_dir, boss_floor=spec.get("boss_floor", 8),
+                 evaluation_path=os.path.join(data_dir, "evaluation.jsonl"),
+                 evaluation_context={"worker": os.environ.get("DISPLAY") or str(os.getpid())})
     root = spec.get("models_root")
     if spec["tier"] == "executor":
         return ExecutorEnv(low, focus=spec.get("focus"))

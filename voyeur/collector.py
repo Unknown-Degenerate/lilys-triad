@@ -41,7 +41,9 @@ def consume(state, records):
             except ValueError:
                 pending[key] = None
         elif BORDER.match(line) and pending:
-            if {"total_timesteps", "n_updates"} <= pending.keys() and pending["total_timesteps"] is not None:
+            has_progress = "total_timesteps" in pending and pending["total_timesteps"] is not None
+            has_clock = "n_updates" in pending or "time_elapsed" in pending
+            if has_progress and has_clock:
                 state["metrics"] = dict(pending)
                 state["metrics_at"] = stamp
             pending.clear()
@@ -105,6 +107,27 @@ def docker(*args):
         raise RuntimeError(p.stdout.strip()[-300:])
     return p.stdout
 
+def derived_metrics(metrics):
+    out = dict(metrics)
+    total = out.get("total_timesteps")
+    elapsed = out.get("time_elapsed")
+    if isinstance(total, (int, float)) and isinstance(elapsed, (int, float)) and total > 0 and elapsed > 0:
+        out["steps_per_second"] = total / elapsed
+        out["ms_per_step"] = elapsed * 1000 / total
+    return out
+
+
+def resource_stats(container):
+    try:
+        output = docker("stats", "--no-stream", "--format",
+                        "{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}|{{.PIDs}}", container).strip()
+        cpu, memory, memory_percent, pids = output.split("|")
+        return {"cpu_percent": float(cpu.rstrip("%")), "memory_usage": memory,
+                "memory_percent": float(memory_percent.rstrip("%")), "pids": int(pids)}
+    except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError) as exc:
+        return {"error": str(exc)}
+
+
 def collect(bot, state, container=None):
     if container is None:
         container = os.environ.get(bot.upper() + "_CONTAINER", "monster-" + bot)
@@ -135,7 +158,9 @@ def collect(bot, state, container=None):
     prog = dict(state.get("progression", new_state("")["progression"]))
     prog["mean_death_depth"] = (prog["death_depth_sum"] / prog["deaths"]
                                if prog["deaths"] else None)
-    return state, dict(metrics=state.get("metrics", {}),
+    resources = resource_stats(container) if container else {}
+    return state, dict(metrics=derived_metrics(state.get("metrics", {})),
+                       resources=resources,
                        metrics_at=state.get("metrics_at"),
                        events=state.get("events", []), progression=prog,
                        polled=time.time(), error=error)
